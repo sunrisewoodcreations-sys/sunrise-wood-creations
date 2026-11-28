@@ -18,6 +18,18 @@ type Review = {
 
 const inputCls = "w-full border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm bg-white";
 
+const PRODUCT_CHOICES = ["Cornhole boards", "Wooden sign", "Planter box", "Cutting board"];
+
+function ProductSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const extra = value && !PRODUCT_CHOICES.includes(value) ? [value] : [];
+  return (
+    <select className={inputCls} value={value} onChange={e => onChange(e.target.value)} aria-label="What they bought">
+      <option value="">Select what they bought</option>
+      {[...PRODUCT_CHOICES, ...extra].map(c => <option key={c} value={c}>{c}</option>)}
+    </select>
+  );
+}
+
 function todayInput(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
@@ -78,7 +90,7 @@ function AddFacebookReview({ onDone }: { onDone: () => void }) {
       </div>
       <div>
         <label className="block text-xs text-[#1E3A5F]/50 mb-1">What they bought (optional)</label>
-        <input className={inputCls} value={productLabel} onChange={e => setProductLabel(e.target.value)} maxLength={100} placeholder="e.g. Cornhole boards" />
+        <ProductSelect value={productLabel} onChange={setProductLabel} />
       </div>
       <div>
         <label className="block text-xs text-[#1E3A5F]/50 mb-1">Date of the review</label>
@@ -121,7 +133,7 @@ function EditReview({ review, onDone, onCancel }: { review: Review; onDone: () =
           <input className={inputCls} value={name} onChange={e => setName(e.target.value)} maxLength={80} aria-label="Reviewer's name" />
           <Stars value={rating} onChange={setRating} />
           <textarea className={inputCls} rows={4} value={text} onChange={e => setText(e.target.value)} maxLength={2000} aria-label="Review" />
-          <input className={inputCls} value={productLabel} onChange={e => setProductLabel(e.target.value)} maxLength={100} placeholder="What they bought (optional)" />
+          <ProductSelect value={productLabel} onChange={setProductLabel} />
         </>
       )}
       <div>

@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEligibleOrderItem } from "@/lib/reviewEligibility";
+import { sendReviewSubmittedNotice } from "@/lib/email";
+
+async function notifyShop(customerId: string, item: { title: string; order_id: string }, rating: number, text: string, isEdit: boolean) {
+  try {
+    const admin = createAdminClient();
+    const { data: p } = await admin.from("profiles").select("full_name").eq("id", customerId).maybeSingle();
+    await sendReviewSubmittedNotice({ customerName: p?.full_name || "A customer", productTitle: item.title, rating, reviewText: text, isEdit, orderId: item.order_id });
+  } catch (err) {
+    console.error("Review notice email failed:", err);
+  }
+}
 
 // Submits a new review, or edits an existing one — same endpoint,
 // distinguished by whether a review already exists for this
@@ -44,6 +55,7 @@ export async function POST(req: NextRequest) {
       .select()
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    await notifyShop(user.id, eligible, rating, text, true);
     return NextResponse.json({ ok: true, review: updated });
   }
 
@@ -53,5 +65,6 @@ export async function POST(req: NextRequest) {
     .select()
     .single();
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  await notifyShop(user.id, eligible, rating, text, false);
   return NextResponse.json({ ok: true, review: inserted });
 }
