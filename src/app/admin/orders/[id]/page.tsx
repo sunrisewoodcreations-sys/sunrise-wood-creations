@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { proofViewedLabel } from "@/lib/proofViews";
 import { invoiceDownloadUrl } from "@/lib/invoiceNames";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +9,9 @@ import StatusUpdater from "@/components/StatusUpdater";
 import SendProofForm from "@/components/SendProofForm";
 import DeleteOrderButton from "@/components/DeleteOrderButton";
 import PrivateNoteForm from "@/components/PrivateNoteForm";
+import { applyStepDates } from "@/lib/stepDates";
+import AddItemsToOrder from "@/components/AddItemsToOrder";
+import { getBagSets } from "@/lib/bagSetsServer";
 import AmountPaidForm from "@/components/AmountPaidForm";
 import EditOrderDateForm from "@/components/EditOrderDateForm";
 import EditDueDateForm from "@/components/EditDueDateForm";
@@ -48,6 +52,11 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
   if (currentProfile?.is_demo_account && !order.is_demo) notFound();
 
   const customer = (order as any).profiles;
+  const { data: addOnProducts } = await supabase
+    .from("products")
+    .select("id, product_type, name, size_details, price_cents")
+    .order("name");
+  const addOnBagSets = await getBagSets();
   const timelineEvents = await getOrderTimeline(order.id);
   const { count: activeAppointmentCount } = await supabase
     .from("pickup_appointments").select("id", { count: "exact", head: true })
@@ -207,6 +216,10 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
         <PrivateNoteForm orderId={order.id} initialNote={privateNoteRow?.note || ""} />
 
+        {!["picked_up", "completed"].includes(order.status) && (
+          <AddItemsToOrder orderId={order.id} currentTotalCents={order.price_cents || 0} products={(addOnProducts as any) || []} bagSets={addOnBagSets} />
+        )}
+
         <div className="flex gap-2 mb-4 mt-4">
           <SendStatusEmailButton orderId={order.id} />
           <SendInvoiceButton orderId={order.id} />
@@ -225,7 +238,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
         ) : null}
 
         <StatusUpdater orderId={order.id} productType={order.product_type as ProductType} currentStatus={order.status} fulfillmentMethod={order.fulfillment_method} />
-        <ProgressTracker fulfillmentMethod={order.fulfillment_method} productType={order.product_type as ProductType} currentStatus={order.status} statusTimestamps={statusTimestamps} />
+        <ProgressTracker fulfillmentMethod={order.fulfillment_method} productType={order.product_type as ProductType} currentStatus={order.status} statusTimestamps={applyStepDates(statusTimestamps, order, payments[0]?.paid_at)} />
 
         <div className="mt-4 pt-4 border-t border-[#1E3A5F]/10">
           <div className="text-xs font-semibold text-[#1E3A5F]/50 uppercase tracking-wide mb-2">Production Workflow</div>
@@ -270,12 +283,18 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
                       {p.status === "pending" ? "Awaiting response" : p.status === "approved" ? "Approved" : "Changes requested"}
                     </span>
                   </div>
+                  <div className={`text-xs font-semibold mb-1 ${p.first_viewed_at ? "text-sage" : "text-ember"}`}>
+                    {p.first_viewed_at ? "👁 " : "○ "}{proofViewedLabel(p)}
+                  </div>
                   {p.responded_at && (
                     <div className="text-xs font-mono text-[#1E3A5F]/50 mb-1">
                       {p.status === "approved" ? "Approved" : "Responded"}{" "}
                       {new Date(p.responded_at).toLocaleDateString("en-US", { timeZone: "America/New_York" })} at{" "}
                       {new Date(p.responded_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET
                     </div>
+                  )}
+                  {p.message && (
+                    <p className="text-xs text-[#1E3A5F]/60 mb-1 whitespace-pre-line">Your note: {p.message}</p>
                   )}
                   {p.feedback && (
                     <p className="text-sm bg-cream p-3 rounded-md text-[#1E3A5F]/80">"{p.feedback}"</p>

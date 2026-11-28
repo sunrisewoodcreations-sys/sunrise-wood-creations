@@ -607,20 +607,27 @@ export async function sendProofReadyEmail(opts: {
   orderTitle: string;
   orderId: string;
   imageUrl: string;
+  // Optional second design (e.g. two different boards), same approval.
+  imageUrl2?: string;
+  // Optional note from you, shown in the email and on the proof page.
+  message?: string;
   respondToken: string;
 }) {
   const reviewUrl = `${SITE_URL}/proof/${opts.respondToken}`;
 
   let attachments: { filename: string; content: string }[] = [];
-  try {
-    const imgRes = await fetch(opts.imageUrl);
-    if (imgRes.ok) {
-      const buffer = Buffer.from(await imgRes.arrayBuffer());
-      const ext = opts.imageUrl.split(".").pop()?.split("?")[0] || "jpg";
-      attachments = [{ filename: `design-proof.${ext}`, content: buffer.toString("base64") }];
+  const proofUrls = [opts.imageUrl, opts.imageUrl2].filter((u): u is string => !!u);
+  for (let i = 0; i < proofUrls.length; i++) {
+    try {
+      const imgRes = await fetch(proofUrls[i]);
+      if (imgRes.ok) {
+        const buffer = Buffer.from(await imgRes.arrayBuffer());
+        const ext = proofUrls[i].split(".").pop()?.split("?")[0] || "jpg";
+        attachments.push({ filename: proofUrls.length > 1 ? `design-proof-${i + 1}.${ext}` : `design-proof.${ext}`, content: buffer.toString("base64") });
+      }
+    } catch {
+      // Attachment is a nice-to-have, not essential — continue without it.
     }
-  } catch {
-    // Attachment is a nice-to-have, not essential — continue without it.
   }
 
   const html = shell({
@@ -628,8 +635,9 @@ export async function sendProofReadyEmail(opts: {
     bodyHtml: `
       <p style="margin: 0 0 16px;">Hi ${opts.customerName},</p>
       <p style="margin: 0 0 16px;">
-        We've attached the design proof for your ${productLabel(opts.productType)}. Take a look, then approve it or let us know what you'd like changed — right from this email. No login needed.
+        We've attached the design proof${opts.imageUrl2 ? "s" : ""} for your ${productLabel(opts.productType)}. Take a look, then approve it or let us know what you'd like changed — right from this email. No login needed.
       </p>
+      ${opts.message ? `<p style="margin: 0 0 16px; padding: 12px 14px; background-color: #F6EBDD; border-radius: 8px; white-space: pre-line;">${escapeHtml(opts.message)}</p>` : ""}
     `,
     buttonText: "Approve or request changes",
     buttonUrl: reviewUrl
@@ -1004,6 +1012,7 @@ export async function sendQuoteRequestNotice(opts: {
   budget?: string;
   timeline?: string;
   description: string;
+  referencePhotoUrl?: string;
 }) {
   const row = (label: string, value?: string) =>
     value ? `<p style="margin: 0 0 6px;"><strong>${label}:</strong> ${escapeHtml(value)}</p>` : "";
@@ -1020,6 +1029,7 @@ export async function sendQuoteRequestNotice(opts: {
       ${row("Wood type", opts.woodType)}
       ${row("Budget", opts.budget)}
       ${row("Timeline", opts.timeline)}
+      ${opts.referencePhotoUrl ? `<p style="margin: 0 0 6px;"><strong>Reference photo:</strong> <a href="${escapeHtml(opts.referencePhotoUrl)}">View photo</a></p><img src="${escapeHtml(opts.referencePhotoUrl)}" alt="Reference photo" width="240" style="max-width: 240px; border-radius: 8px; margin: 4px 0 8px;" />` : ""}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 12px 0 8px;">
         <tr>
           <td style="background-color: #F6EBDD; border-radius: 8px; padding: 14px 16px; font-style: italic; color: #6b4d1a;">
@@ -1458,3 +1468,61 @@ export async function sendCampaignEmail(opts: {
   });
 }
 
+
+// Sent when items are added to an existing order: what was added, the new
+// total and balance, and the updated invoice attached.
+export async function sendOrderAddedItemsEmail(opts: {
+  toEmail: string;
+  customerName: string;
+  orderId: string;
+  orderTitle: string;
+  addedItems: { title: string; quantity: number; lineTotalCents: number }[];
+  priceCents: number;
+  amountPaidCents: number;
+  isDelivery: boolean;
+  invoice?: { number: number; year: number; pdfBuffer: Buffer };
+  forceDemo?: boolean;
+}) {
+  const money = (c: number) => `$${(Math.max(0, c) / 100).toFixed(2)}`;
+  const addedTotal = opts.addedItems.reduce((s, it) => s + it.lineTotalCents, 0);
+  const { phone: contactPhone, email: contactEmail } = await getContactInfo();
+  const orderNumberDisplay = await lookupOrderNumberDisplay(opts.orderId);
+
+  const rows = opts.addedItems.map(it => `
+    <tr>
+      <td style="padding: 6px 0; font-size: 14px; color: #2E2420;">${escapeHtml(it.title)}${it.quantity > 1 ? ` &times; ${it.quantity}` : ""}</td>
+      <td align="right" style="padding: 6px 0; font-size: 14px; color: #2E2420;">${money(it.lineTotalCents)}</td>
+    </tr>`).join("");
+
+  const html = shell({
+    preheader: `We added ${opts.addedItems.length === 1 ? "an item" : "items"} to your order. New total ${money(opts.priceCents)}`,
+    contactPhone,
+    contactEmail,
+    bodyHtml: `
+      <h1 style="margin: 0 0 6px; font-family: Georgia, 'Times New Roman', serif; font-size: 24px; color: #1E3A5F;">Your order was updated</h1>
+      <p style="margin: 0 0 20px; color: #74655B; font-size: 14px;">Hi ${escapeHtml(opts.customerName)},</p>
+      <p style="margin: 0 0 12px;">As we talked about, we added the following to your order${orderNumberDisplay ? ` (${escapeHtml(orderNumberDisplay)})` : ""}:</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 4px; border-top: 1px solid #e3d3bd; border-bottom: 1px solid #e3d3bd;">
+        ${rows}
+        ${opts.addedItems.length > 1 ? `<tr><td style="padding: 6px 0; font-size: 14px; font-weight: bold;">Added today</td><td align="right" style="padding: 6px 0; font-size: 14px; font-weight: bold;">${money(addedTotal)}</td></tr>` : ""}
+      </table>
+      ${depositBreakdownHtml(opts.priceCents, opts.amountPaidCents, opts.isDelivery)}
+      ${opts.invoice ? `<p style="margin: 16px 0 0;">Your updated invoice (#${opts.invoice.year}-${opts.invoice.number}) is attached. Prices include sales tax.</p>` : ""}
+    `,
+    buttonText: "View Your Order",
+    buttonUrl: orderViewUrl(SITE_URL, opts.orderId)
+  });
+
+  return sendViaResend({
+    emailType: "sendOrderAddedItemsEmail",
+    orderId: opts.orderId,
+    forceDemo: opts.forceDemo,
+    from: FROM,
+    to: opts.toEmail,
+    subject: `Your order was updated. New total ${money(opts.priceCents)}`,
+    html,
+    attachments: opts.invoice
+      ? [{ filename: invoiceFileName(opts.invoice.year, opts.invoice.number, opts.customerName), content: opts.invoice.pdfBuffer.toString("base64") }]
+      : undefined
+  });
+}

@@ -1,4 +1,8 @@
+import { applyStepDates } from "@/lib/stepDates";
 import { notFound, redirect } from "next/navigation";
+import { headers } from "next/headers";
+import { recordProofView } from "@/lib/proofViews";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { invoiceDownloadUrl } from "@/lib/invoiceNames";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -34,6 +38,14 @@ export default async function OrderDetailPage({ params }: { params: { id: string
     .limit(1)
     .maybeSingle();
 
+  if (pendingProof) {
+    try {
+      await recordProofView(createAdminClient(), pendingProof as any, headers().get("user-agent"));
+    } catch (err) {
+      console.error("Couldn't record proof view:", err);
+    }
+  }
+
   const { data: invoiceCustomer } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
 
   const { data: invoices } = await supabase
@@ -60,6 +72,9 @@ export default async function OrderDetailPage({ params }: { params: { id: string
     if (!statusTimestamps[h.status]) statusTimestamps[h.status] = h.created_at;
   });
 
+  const { data: firstPay } = await createAdminClient().from("order_payments").select("paid_at").eq("order_id", order.id).order("paid_at", { ascending: true }).limit(1).maybeSingle();
+  const stepDates = applyStepDates(statusTimestamps, order, firstPay?.paid_at);
+
   const isPickedUp = order.status === "picked_up";
 
   return (
@@ -77,7 +92,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
             <span className="inline-block text-xs font-semibold px-3 py-1.5 rounded-full bg-sage/20 text-sage mb-2">
               {order.fulfillment_method === "delivery" ? "Delivered" : "Picked up"}
               {statusTimestamps["picked_up"] && (
-                <> · {new Date(statusTimestamps["picked_up"]).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}, {new Date(statusTimestamps["picked_up"]).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })} ET</>
+                <> · {new Date(statusTimestamps["picked_up"]).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</>
               )}
             </span>
           ) : (
@@ -85,7 +100,7 @@ export default async function OrderDetailPage({ params }: { params: { id: string
               fulfillmentMethod={order.fulfillment_method}
               productType={order.product_type as ProductType}
               currentStatus={order.status}
-              statusTimestamps={statusTimestamps}
+              statusTimestamps={stepDates}
             />
           )}
           <p className="text-sm text-walnut/60 mb-4">{order.size_details}</p>
@@ -140,7 +155,10 @@ export default async function OrderDetailPage({ params }: { params: { id: string
           )}
 
           {pendingProof && (
-            <ProofResponse proofId={pendingProof.id} imageUrl={pendingProof.image_url} />
+            <>
+              {pendingProof.message && <p className="text-sm bg-cream border border-walnut/10 rounded-md p-3 mb-4 whitespace-pre-line">{pendingProof.message}</p>}
+              <ProofResponse proofId={pendingProof.id} endpoint={`/api/proofs/${pendingProof.id}/respond`} imageUrl={pendingProof.image_url} imageUrl2={(pendingProof as any).image_url_2} design1={(pendingProof as any).design1_decision} design2={(pendingProof as any).design2_decision} />
+            </>
           )}
 
           <div className="mt-6">
