@@ -1526,3 +1526,72 @@ export async function sendOrderAddedItemsEmail(opts: {
       : undefined
   });
 }
+
+
+// Tells the shop a customer left (or edited) a review that's waiting to be
+// published. Sent to the shop's own inbox, never the customer.
+export async function sendReviewSubmittedNotice(opts: {
+  customerName: string;
+  productTitle: string;
+  rating: number;
+  reviewText: string;
+  isEdit: boolean;
+  orderId?: string;
+  forceDemo?: boolean;
+}) {
+  const stars = "★".repeat(opts.rating) + "☆".repeat(5 - opts.rating);
+  const html = shell({
+    preheader: `${opts.customerName} left a ${opts.rating}-star review`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">
+        <strong>${escapeHtml(opts.customerName)}</strong> ${opts.isEdit ? "edited their review of" : "left a review for"} <strong>${escapeHtml(opts.productTitle)}</strong>. It's waiting for you to publish.
+      </p>
+      <p style="margin: 0 0 8px; font-size: 20px; color: #d99a2b;">${stars}</p>
+      ${opts.reviewText ? `<p style="margin: 0 0 16px; font-style: italic;">&ldquo;${escapeHtml(opts.reviewText)}&rdquo;</p>` : `<p style="margin: 0 0 16px; color: #8a7a6b;">(Stars only, no written review.)</p>`}
+    `,
+    buttonText: "Review and publish",
+    buttonUrl: `${SITE_URL}/admin/reviews`
+  });
+  return sendViaResend({
+    emailType: "sendReviewSubmittedNotice",
+    orderId: opts.orderId,
+    forceDemo: opts.forceDemo,
+    from: FROM,
+    to: process.env.SHOP_NOTIFY_EMAIL || "sunrisewoodcreations@gmail.com",
+    subject: `New review to publish: ${opts.rating} stars for ${opts.productTitle}`,
+    html
+  });
+}
+
+// A copy of the final (paid in full) invoice for the shop's own records.
+export async function sendAdminFinalInvoiceCopy(opts: {
+  customerName: string;
+  orderTitle: string;
+  orderId: string;
+  invoiceNumber: number;
+  invoiceYear: number;
+  pdfBuffer: Buffer;
+  forceDemo?: boolean;
+}) {
+  const displayNumber = `${opts.invoiceYear}-${opts.invoiceNumber}`;
+  const html = shell({
+    preheader: `Final invoice #${displayNumber} for ${opts.customerName}`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">The final invoice (#${displayNumber}) for <strong>${escapeHtml(opts.orderTitle)}</strong> (${escapeHtml(opts.customerName)}) is attached. Paid in full.</p>
+    `,
+    buttonText: "Open the order",
+    buttonUrl: `${SITE_URL}/admin/orders/${opts.orderId}`
+  });
+  return sendViaResend({
+    emailType: "sendAdminFinalInvoiceCopy",
+    orderId: opts.orderId,
+    forceDemo: opts.forceDemo,
+    from: FROM_INVOICE,
+    to: process.env.SHOP_NOTIFY_EMAIL || "sunrisewoodcreations@gmail.com",
+    subject: `Final invoice #${displayNumber}: ${opts.customerName} (${opts.orderTitle})`,
+    html,
+    attachments: [
+      { filename: invoiceFileName(opts.invoiceYear, opts.invoiceNumber, opts.customerName), content: opts.pdfBuffer.toString("base64") }
+    ]
+  });
+}

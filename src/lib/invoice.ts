@@ -3,7 +3,7 @@ import { paymentLinesForInvoice } from "@/lib/payments";
 import fs from "fs";
 import path from "path";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendInvoiceEmail, sendLowStockAlert } from "@/lib/email";
+import { sendInvoiceEmail, sendLowStockAlert, sendAdminFinalInvoiceCopy } from "@/lib/email";
 import { shouldNotify } from "@/lib/notify";
 import { productLabel, ProductType } from "@/lib/statusSteps";
 import { claimShelfUnitsForLine, releaseUnitsFromOrder } from "@/lib/builtUnits";
@@ -809,6 +809,24 @@ export async function issueInvoiceForOrder(
   // The invoice PDF is always generated and stored (so it's there for the
   // customer's account page or a manual download) even if we don't email
   // it — the preference only controls whether an email actually goes out.
+  // The shop always gets its own copy of the final (paid in full) invoice,
+  // regardless of the customer's email preferences.
+  if (paidInFull) {
+    try {
+      await sendAdminFinalInvoiceCopy({
+        customerName: customer.full_name,
+        orderTitle: order.title,
+        orderId: order.id,
+        invoiceNumber,
+        invoiceYear,
+        pdfBuffer,
+        forceDemo: !!order.is_demo
+      });
+    } catch (err) {
+      console.error("Admin invoice copy failed to send:", err);
+    }
+  }
+
   if (shouldNotify(customer, "invoices")) {
     try {
       await sendInvoiceEmail({
