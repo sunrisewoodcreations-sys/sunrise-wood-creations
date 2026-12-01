@@ -225,6 +225,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
       priceCurrency: "USD",
       url: `${siteUrl}/products/planter-boxes`,
       itemCondition: "https://schema.org/NewCondition",
+      availability: "https://schema.org/InStock",
       seller: { "@type": "Organization", name: "Sunrise Wood Creations" }
     }))
   } : null;
