@@ -18,13 +18,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     content = DEFAULT_SITE_CONTENT;
   }
 
-  const enabledSlugs = PRODUCT_ORDER.filter(slug => content.products?.[slug]?.enabled);
+  const enabledSlugs = PRODUCT_ORDER.filter(
+    slug => content.products?.[slug]?.enabled ?? DEFAULT_SITE_CONTENT.products[slug].enabled
+  );
 
   return [
-    { url: SITE_URL, lastModified: new Date(), changeFrequency: "weekly", priority: 1 },
+    { url: SITE_URL, changeFrequency: "weekly", priority: 1 },
     ...enabledSlugs.map(slug => ({
       url: `${SITE_URL}/products/${slug}`,
-      lastModified: new Date(),
       changeFrequency: "monthly" as const,
       priority: slug === "planter-boxes" ? 0.95 : 0.8
     })),

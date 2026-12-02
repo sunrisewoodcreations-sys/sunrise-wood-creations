@@ -1,13 +1,14 @@
+import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import QuoteRequestForm from "@/components/QuoteRequestForm";
 import { getPlanterSizes, formatPrice } from "@/lib/planterSizes";
 import GuestChatWidget from "@/components/GuestChatWidget";
 
-export const metadata = {
-  title: "Request a custom quote",
-  description: "Tell us what you're picturing and we'll send you a custom quote for cornhole boards, wooden signs, planter boxes, or cutting boards.",
-  alternates: { canonical: "/request-quote" }
+export const metadata: Metadata = {
+  title: "Request a Custom Woodworking Quote",
+  description: "Request a custom quote for cedar planters, cornhole boards, wooden signs or cutting boards, handmade to order in Lawrence, Michigan.",
+  alternates: { canonical: "/request-quote" },
 };
 
 export const dynamic = "force-dynamic";

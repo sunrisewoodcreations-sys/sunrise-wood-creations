@@ -15,10 +15,17 @@ import Link from "next/link";
 import { getPlanterSizes, formatPrice } from "@/lib/planterSizes";
 
 export const metadata: Metadata = {
-  title: "Handmade Cedar Planter Boxes & Custom Cornhole Boards | Michigan",
+  title: "Cedar Planter Boxes & Custom Cornhole Boards",
   description:
-    "Handmade cedar planter boxes, custom cornhole boards, wooden signs and cutting boards built to order in Lawrence, Michigan. Serving Southwest Michigan.",
-  alternates: { canonical: "/" }
+    "Shop handmade cedar planter boxes and custom cornhole boards, signs and cutting boards made to order in Lawrence, Michigan. Serving Southwest Michigan.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "Cedar Planter Boxes & Custom Cornhole Boards | Sunrise Wood Creations",
+    description:
+      "Handmade cedar planters, custom cornhole boards and personalized wood pieces, built to order in Lawrence, Michigan.",
+    url: "/",
+    type: "website"
+  }
 };
 
 export default async function HomePage() {

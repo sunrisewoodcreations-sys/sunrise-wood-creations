@@ -133,35 +133,42 @@ async function getContent(): Promise<SiteContent> {
 // Search-result snippets are cut off around 155-160 characters. The
 // editable product description is used as-is when it already fits a
 // sensible snippet length; otherwise this short, factual summary is used.
-const SEO_DESCRIPTIONS: Record<ProductKey, string> = {
-  "cornhole-boards": "Custom cornhole boards built to order in Michigan. Backyard, tournament and all-weather sets with your logo or design printed directly on the board. Request a quote today.",
-  "wooden-signs": "Personalized wooden signs built to order in Michigan: family names, farmhouse decor, and business signage, each cut, sanded, and finished by hand.",
-  "planter-boxes": "Cedar planter boxes built to order in Michigan for porches, patios, and gardens, finished for outdoor use and sized to fit your space.",
-  "cutting-boards": "Handcrafted end-grain and edge-grain cutting boards built to order in Michigan, personalized with names, dates, or a short message. Request a quote."
+const SEO_METADATA: Record<ProductKey, { title: string; description: string }> = {
+  "cornhole-boards": {
+    title: "Custom Cornhole Boards in Michigan",
+    description: "Order custom cornhole boards made in Michigan. Choose backyard, tournament or all-weather sets with your logo or design UV-printed on the boards."
+  },
+  "wooden-signs": {
+    title: "Personalized Wooden Signs in Michigan",
+    description: "Order personalized wooden signs made by hand in Michigan. Custom family name signs, farmhouse decor and business signage, built to your specifications."
+  },
+  "planter-boxes": {
+    title: "Handmade Cedar Planter Boxes in Michigan",
+    description: "Handmade cedar planter boxes built to order in Lawrence, MI. Serving Kalamazoo, Paw Paw, South Haven and Southwest Michigan. Standard and custom sizes."
+  },
+  "cutting-boards": {
+    title: "Personalized Wooden Cutting Boards in Michigan",
+    description: "Handcrafted edge-grain and end-grain cutting boards made to order in Michigan. Personalize a wooden cutting board with a name, date or message."
+  }
 };
-
-const PLANTER_SEO_TITLE = "Handmade Cedar Planter Boxes in Michigan";
-const PLANTER_SEO_DESCRIPTION =
-  "Handmade cedar planter boxes built to order in Lawrence, MI. Serving Kalamazoo, Paw Paw, South Haven and Southwest Michigan. Standard and custom sizes.";
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const content = await getContent();
   const product = content.products[params.slug as ProductKey];
-   if (!product || !product.enabled) return {};
-  if (params.slug === "planter-boxes") {
-    return {
-      title: PLANTER_SEO_TITLE,
-      description: PLANTER_SEO_DESCRIPTION,
-      alternates: { canonical: "/products/planter-boxes" },
-      openGraph: { title: PLANTER_SEO_TITLE, description: PLANTER_SEO_DESCRIPTION, url: "/products/planter-boxes", type: "website" }
-    };
-  }
+  if (!product || !product.enabled) return {};
+
+  const seo = SEO_METADATA[params.slug as ProductKey];
+  const canonical = `/products/${params.slug}`;
   return {
-    title: product.name,
-    description: product.description.length >= 120 && product.description.length <= 155
-      ? product.description
-      : SEO_DESCRIPTIONS[params.slug as ProductKey],
-    alternates: { canonical: `/products/${params.slug}` }
+    title: seo.title,
+    description: seo.description,
+    alternates: { canonical },
+    openGraph: {
+      title: `${seo.title} | Sunrise Wood Creations`,
+      description: seo.description,
+      url: canonical,
+      type: "website"
+    }
   };
 }
 
@@ -213,7 +220,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
     "@context": "https://schema.org",
     "@type": "Product",
     name: "Handmade Cedar Planter Box",
-    description: PLANTER_SEO_DESCRIPTION,
+    description: SEO_METADATA["planter-boxes"].description,
     material: "Cedar",
     category: "Outdoor planters",
     brand: { "@type": "Brand", name: "Sunrise Wood Creations" },
