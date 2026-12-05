@@ -58,6 +58,12 @@ export default function EditCustomerContactForm({
       <div className="text-sm text-[#1E3A5F]/70 space-y-0.5">
         <div>{initialPhone || <span className="text-[#1E3A5F]/40 italic">No phone on file</span>}</div>
         <div>{initialAddress || <span className="text-[#1E3A5F]/40 italic">No address on file</span>}</div>
+        {initialAddress && (
+          <div className="flex gap-2 pt-1">
+            <a href={`https://maps.apple.com/?daddr=${encodeURIComponent(initialAddress)}`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-full bg-[#1E3A5F] text-white text-xs font-semibold">Open in Apple Maps</a>
+            <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(initialAddress)}`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-full bg-[#1E3A5F]/10 text-[#1E3A5F] text-xs font-semibold">Open in Google Maps</a>
+          </div>
+        )}
         <button onClick={() => setEditing(true)} className="text-xs font-semibold text-ember hover:underline mt-1">
           Edit customer info
         </button>
