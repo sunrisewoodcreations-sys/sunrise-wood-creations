@@ -1606,7 +1606,7 @@ export async function sendInPersonQuoteReminder(opts: {
   notes: string | null;
   forceDemo?: boolean;
 }) {
-  const mapsUrl = opts.address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(opts.address)}` : "";
+  const q = opts.address ? encodeURIComponent(opts.address) : "";
   const html = shell({
     preheader: `In-person quote with ${opts.customerName} at ${opts.timeDisplay}`,
     bodyHtml: `
@@ -1615,7 +1615,10 @@ export async function sendInPersonQuoteReminder(opts: {
       ${opts.phone ? `<p style="margin: 0 0 16px;"><strong>Phone:</strong> ${escapeHtml(opts.phone)}</p>` : ""}
       ${opts.notes ? `<p style="margin: 0 0 16px;"><strong>Notes:</strong> ${escapeHtml(opts.notes)}</p>` : ""}
     `,
-    ...(mapsUrl ? { buttonText: "Get directions", buttonUrl: mapsUrl } : {})
+    ...(q ? { buttons: [
+      { text: "Open in Apple Maps", url: `https://maps.apple.com/?daddr=${q}` },
+      { text: "Open in Google Maps", url: `https://www.google.com/maps/dir/?api=1&destination=${q}`, color: "#6b7a8f" }
+    ] } : {})
   });
   return sendViaResend({
     emailType: "sendInPersonQuoteReminder",

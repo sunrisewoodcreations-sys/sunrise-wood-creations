@@ -77,7 +77,15 @@ export default function InPersonQuotes({ customers, visits, todayStr }: { custom
                 <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber/25 text-[#1E3A5F]">In-person quote</span>
               </div>
               <div className="text-sm text-[#1E3A5F]/80">{v.customerName}{v.phone ? ` · ${v.phone}` : ""} · about {v.duration_minutes} min</div>
-              {v.address && <a className="text-xs text-[#1E3A5F]/60 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(v.address)}`}>{v.address}</a>}
+              {v.address && (
+                <div className="mt-0.5">
+                  <div className="text-xs text-[#1E3A5F]/70">📍 {v.address}</div>
+                  <div className="flex gap-2 mt-1">
+                    <a href={`https://maps.apple.com/?daddr=${encodeURIComponent(v.address)}`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-full bg-[#1E3A5F] text-white text-xs font-semibold">Open in Apple Maps</a>
+                    <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(v.address)}`} target="_blank" rel="noopener noreferrer" className="px-2.5 py-1 rounded-full bg-[#1E3A5F]/10 text-[#1E3A5F] text-xs font-semibold">Open in Google Maps</a>
+                  </div>
+                </div>
+              )}
               {v.notes && <div className="text-xs text-[#1E3A5F]/60 mt-0.5">{v.notes}</div>}
             </div>
             <div className="flex gap-2 shrink-0">
