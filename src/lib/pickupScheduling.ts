@@ -50,6 +50,7 @@ async function loadScheduleConfig(opts: {
   driveMinutes: number;
   daysAhead: number;
   excludeAppointmentId?: string;
+  minLeadMinutes?: number;
 }): Promise<{ cfg: SlotConfig; onVacation: boolean }> {
   const admin = createAdminClient();
   const settings = await getAvailabilitySettings();
@@ -83,7 +84,8 @@ async function loadScheduleConfig(opts: {
       .filter((r: any) => r.id !== opts.excludeAppointmentId)
       .map((r: any) => ({ start: parseLocalTimestamp(r.block_start_at), end: parseLocalTimestamp(r.block_end_at) })),
     todayStr: now.dateStr,
-    nowAbs: now.abs,
+    // Customers can't book anything starting sooner than the minimum notice.
+    nowAbs: now.abs + (opts.minLeadMinutes || 0),
     daysAhead: opts.daysAhead
   };
   return { cfg, onVacation };
@@ -91,7 +93,11 @@ async function loadScheduleConfig(opts: {
 
 // notBefore: customers can't book earlier than the order's estimated pickup /
 // delivery date (any day on or after it is fine). Admin views leave it off.
-export type SlotOptions = { kind?: Kind; driveMinutes?: number; excludeAppointmentId?: string; notBefore?: string | null };
+export type SlotOptions = { kind?: Kind; driveMinutes?: number; excludeAppointmentId?: string; notBefore?: string | null; minLeadMinutes?: number };
+
+// Customers can't schedule anything starting within 4 hours from now, so
+// nobody books a time the shop isn't ready for. Admin scheduling is unlimited.
+export const CUSTOMER_MIN_LEAD_MINUTES = 240;
 
 // Computes real bookable slots for the next `daysAhead` days. One customer
 // per slot, enforced by the actual blocks of time (a delivery blocks the
@@ -104,7 +110,7 @@ export async function getAvailableSlots(daysAhead: number = 21, opts: SlotOption
     daysAhead = Math.max(daysAhead, dayNumber(opts.notBefore) - dayNumber(easternNow().dateStr) + daysAhead);
   }
   const { cfg, onVacation } = await loadScheduleConfig({
-    kind: opts.kind || "pickup", driveMinutes: opts.driveMinutes || 0, daysAhead, excludeAppointmentId: opts.excludeAppointmentId
+    kind: opts.kind || "pickup", driveMinutes: opts.driveMinutes || 0, daysAhead, excludeAppointmentId: opts.excludeAppointmentId, minLeadMinutes: opts.minLeadMinutes
   });
   // "Disables all scheduling UNTIL a selected return date" — availability
   // resumes automatically once that date arrives.
@@ -122,7 +128,7 @@ export async function isSlotStillAvailable(dateStr: string, time: string, opts: 
   // existing bookings out there would never be loaded and checked.
   const daysAhead = Math.max(1, dayNumber(dateStr) - dayNumber(easternNow().dateStr) + 1);
   const { cfg, onVacation } = await loadScheduleConfig({
-    kind: opts.kind || "pickup", driveMinutes: opts.driveMinutes || 0, daysAhead, excludeAppointmentId: opts.excludeAppointmentId
+    kind: opts.kind || "pickup", driveMinutes: opts.driveMinutes || 0, daysAhead, excludeAppointmentId: opts.excludeAppointmentId, minLeadMinutes: opts.minLeadMinutes
   });
   if (onVacation) return false;
   if (opts.notBefore && dateStr < opts.notBefore) return false;
@@ -256,7 +262,7 @@ export async function bookPickupAppointment(opts: {
   }
 
   if (!opts.skipAvailabilityCheck) {
-    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, notBefore: opts.restrictToDueDate ? order.due_date : null });
+    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, notBefore: opts.restrictToDueDate ? order.due_date : null, minLeadMinutes: opts.restrictToDueDate ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
     if (!available) return { ok: false, error: CONFLICT_MESSAGE };
   }
 
@@ -299,7 +305,7 @@ export async function reschedulePickupAppointment(opts: {
   const driveMinutes = (appt as any).orders?.delivery_drive_minutes ?? 0;
 
   if (!(opts.override && opts.rescheduledBy === "admin")) {
-    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, excludeAppointmentId: opts.appointmentId, notBefore: opts.rescheduledBy === "customer" ? (appt as any).orders?.due_date : null });
+    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, excludeAppointmentId: opts.appointmentId, notBefore: opts.rescheduledBy === "customer" ? (appt as any).orders?.due_date : null, minLeadMinutes: opts.rescheduledBy === "customer" ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
     if (!available) return { ok: false, error: CONFLICT_MESSAGE };
   }
 

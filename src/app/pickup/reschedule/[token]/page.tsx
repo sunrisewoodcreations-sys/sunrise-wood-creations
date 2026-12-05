@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAvailableSlots, getAvailabilitySettings } from "@/lib/pickupScheduling";
+import { CUSTOMER_MIN_LEAD_MINUTES, getAvailableSlots, getAvailabilitySettings } from "@/lib/pickupScheduling";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import PickupSchedulingView from "@/components/PickupSchedulingView";
@@ -30,8 +30,8 @@ export default async function PickupReschedulePage({ params }: { params: { token
   const alreadyUsed = appointment.status !== "scheduled";
   const isDelivery = appointment.appointment_type === "delivery";
   const availableDays = alreadyUsed ? [] : await getAvailableSlots(21, isDelivery
-    ? { kind: "delivery", driveMinutes: order?.delivery_drive_minutes || 0, excludeAppointmentId: appointment.id, notBefore: order?.due_date }
-    : { excludeAppointmentId: appointment.id, notBefore: order?.due_date });
+    ? { kind: "delivery", driveMinutes: order?.delivery_drive_minutes || 0, excludeAppointmentId: appointment.id, notBefore: order?.due_date, minLeadMinutes: CUSTOMER_MIN_LEAD_MINUTES }
+    : { excludeAppointmentId: appointment.id, notBefore: order?.due_date, minLeadMinutes: CUSTOMER_MIN_LEAD_MINUTES });
   const settings = await getAvailabilitySettings();
 
   return (
