@@ -1595,3 +1595,34 @@ export async function sendAdminFinalInvoiceCopy(opts: {
     ]
   });
 }
+
+// Heads-up to the shop shortly before an in-person quote (measuring, etc.).
+export async function sendInPersonQuoteReminder(opts: {
+  customerName: string;
+  phone: string | null;
+  address: string | null;
+  timeDisplay: string;
+  durationMinutes: number;
+  notes: string | null;
+  forceDemo?: boolean;
+}) {
+  const mapsUrl = opts.address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(opts.address)}` : "";
+  const html = shell({
+    preheader: `In-person quote with ${opts.customerName} at ${opts.timeDisplay}`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">In-person quote with <strong>${escapeHtml(opts.customerName)}</strong> at <strong>${escapeHtml(opts.timeDisplay)}</strong> (about ${opts.durationMinutes} minutes).</p>
+      <p style="margin: 0 0 16px;"><strong>Address:</strong> ${opts.address ? escapeHtml(opts.address) : "No address on file. Check their customer info."}</p>
+      ${opts.phone ? `<p style="margin: 0 0 16px;"><strong>Phone:</strong> ${escapeHtml(opts.phone)}</p>` : ""}
+      ${opts.notes ? `<p style="margin: 0 0 16px;"><strong>Notes:</strong> ${escapeHtml(opts.notes)}</p>` : ""}
+    `,
+    ...(mapsUrl ? { buttonText: "Get directions", buttonUrl: mapsUrl } : {})
+  });
+  return sendViaResend({
+    emailType: "sendInPersonQuoteReminder",
+    forceDemo: opts.forceDemo,
+    from: FROM,
+    to: process.env.SHOP_NOTIFY_EMAIL || "sunrisewoodcreations@gmail.com",
+    subject: `In-person quote at ${opts.timeDisplay}: ${opts.customerName}`,
+    html
+  });
+}

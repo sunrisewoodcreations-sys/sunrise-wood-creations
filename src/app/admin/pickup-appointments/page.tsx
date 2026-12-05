@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAvailableSlots } from "@/lib/pickupScheduling";
 import { easternNow } from "@/lib/scheduleCore";
 import PickupAppointmentsView from "@/components/PickupAppointmentsView";
+import InPersonQuotes from "@/components/InPersonQuotes";
 
 // The admin-side appointment management page — every upcoming pickup AND
 // delivery in one place, with reschedule/cancel/mark-arrived/on-my-way
@@ -51,7 +52,23 @@ export default async function PickupAppointmentsPage() {
     .order("blocked_date", { ascending: true })
     .order("start_time", { ascending: true });
 
+  const { data: visitRows } = await admin
+    .from("in_person_quotes")
+    .select("id, visit_date, visit_time, duration_minutes, address, notes, profiles:customer_id(full_name, phone, address)")
+    .eq("status", "scheduled")
+    .gte("visit_date", todayStr)
+    .order("visit_date", { ascending: true })
+    .order("visit_time", { ascending: true });
+  const visits = (visitRows || []).map((v: any) => ({
+    id: v.id, visit_date: v.visit_date, visit_time: String(v.visit_time).slice(0, 5), duration_minutes: v.duration_minutes,
+    address: v.address || v.profiles?.address || null, notes: v.notes, customerName: v.profiles?.full_name || "Customer", phone: v.profiles?.phone || null
+  }));
+  const { data: customerRows } = await admin
+    .from("profiles").select("id, full_name, email, address, phone").eq("role", "customer").order("full_name", { ascending: true });
+
   return (
+    <>
+    <InPersonQuotes customers={customerRows || []} visits={visits} todayStr={todayStr} />
     <PickupAppointmentsView
       appointments={appointments || []}
       slotsByAppointment={slotsByAppointment}
@@ -59,5 +76,6 @@ export default async function PickupAppointmentsPage() {
       blockedTimes={(blockedTimes || []).map((b: any) => ({ ...b, start_time: String(b.start_time).slice(0, 5), end_time: String(b.end_time).slice(0, 5) }))}
       todayStr={todayStr}
     />
+    </>
   );
 }
