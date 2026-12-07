@@ -27,9 +27,17 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
     : null;
 
+  // If a pickup/delivery is already scheduled, the date stays on that
+  // appointment; only the earliest-schedulable date moves up to today.
+  let keepScheduledDate = false;
+  if (readyToday) {
+    const { data: appt } = await admin.from("pickup_appointments").select("id").eq("order_id", params.id).eq("status", "scheduled").limit(1);
+    keepScheduledDate = !!(appt && appt.length > 0);
+  }
+
   const { data: order, error } = await admin
     .from("orders")
-    .update({ status, ...(readyToday ? { due_date: readyToday } : {}) })
+    .update({ status, ...(readyToday ? { ...(keepScheduledDate ? {} : { due_date: readyToday }), schedule_floor_date: readyToday } : {}) })
     .eq("id", params.id)
     .select("*, profiles:customer_id(email, full_name, has_real_email, notify_invoices, notify_order_updates)")
     .single();
