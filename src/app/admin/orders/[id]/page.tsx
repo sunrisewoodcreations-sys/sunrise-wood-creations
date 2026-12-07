@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatInvoiceNumber } from "@/lib/invoice";
 import ProgressTracker from "@/components/ProgressTracker";
 import StatusUpdater from "@/components/StatusUpdater";
+import CornholeCostsForm from "@/components/CornholeCostsForm";
 import OutsourcedParts from "@/components/OutsourcedParts";
 import SendProofForm from "@/components/SendProofForm";
 import DeleteOrderButton from "@/components/DeleteOrderButton";
@@ -163,6 +164,17 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
         {orderItems && orderItems.length > 0 ? (
           orderItems.map((it: any) => (
+            it.product_type === "cornhole" ? (
+              <CornholeCostsForm
+                key={it.id}
+                orderId={order.id}
+                itemId={it.id}
+                itemTitle={it.title}
+                initialTop={it.top_cost_cents ?? null}
+                initialFrame={it.frame_cost_cents ?? null}
+                initialBags={it.bags_cost_cents ?? null}
+              />
+            ) :
             it.product_type === "planter" && (
               <PicketUsageItemForm
                 key={it.id}
@@ -173,6 +185,14 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
               />
             )
           ))
+        ) : order.product_type === "cornhole" ? (
+          <CornholeCostsForm
+            orderId={order.id}
+            itemTitle={order.title}
+            initialTop={(order as any).top_cost_cents ?? null}
+            initialFrame={(order as any).frame_cost_cents ?? null}
+            initialBags={(order as any).bags_cost_cents ?? null}
+          />
         ) : (
           order.product_type === "planter" && (
             <PicketUsageForm
