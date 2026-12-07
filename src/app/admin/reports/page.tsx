@@ -178,7 +178,7 @@ export default async function ReportsPage() {
         <SummaryBox label="Total sales" value={`$${quarterTotals.revenue.toFixed(2)}`} />
         <SummaryBox label="Profit" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${quarterTotals.picketsUsed}`} />
-        <SummaryBox label="Pickets cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Materials cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Sales tax owed (6% MI)" value={`$${quarterTax.salesTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${quarterTax.michiganTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${quarterTax.federalTax.toFixed(2)}`} color="text-ember" />
@@ -190,7 +190,7 @@ export default async function ReportsPage() {
         <SummaryBox label="Total sales" value={`$${yearTotals.revenue.toFixed(2)}`} />
         <SummaryBox label="Profit" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${yearTotals.picketsUsed}`} />
-        <SummaryBox label="Pickets cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Materials cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Sales tax owed (6% MI)" value={`$${yearTax.salesTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${yearTax.michiganTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${yearTax.federalTax.toFixed(2)}`} color="text-ember" />
