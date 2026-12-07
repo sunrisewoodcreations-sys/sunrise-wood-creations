@@ -253,7 +253,7 @@ export async function bookPickupAppointment(opts: {
 
   // Pickup vs delivery, and the stored one-way drive time, come from the
   // order itself — callers never pass them, so a customer can't tamper.
-  const { data: order } = await admin.from("orders").select("fulfillment_method, delivery_drive_minutes, due_date").eq("id", opts.orderId).maybeSingle();
+  const { data: order } = await admin.from("orders").select("fulfillment_method, delivery_drive_minutes, due_date, schedule_floor_date").eq("id", opts.orderId).maybeSingle();
   if (!order) return { ok: false, error: "Order not found." };
   const kind: Kind = order.fulfillment_method === "delivery" ? "delivery" : "pickup";
   const driveMinutes = order.delivery_drive_minutes ?? 0;
@@ -262,7 +262,7 @@ export async function bookPickupAppointment(opts: {
   }
 
   if (!opts.skipAvailabilityCheck) {
-    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, notBefore: opts.restrictToDueDate ? order.due_date : null, minLeadMinutes: opts.restrictToDueDate ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
+    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, notBefore: opts.restrictToDueDate ? (order.schedule_floor_date || order.due_date) : null, minLeadMinutes: opts.restrictToDueDate ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
     if (!available) return { ok: false, error: CONFLICT_MESSAGE };
   }
 
@@ -277,6 +277,7 @@ export async function bookPickupAppointment(opts: {
   // a split second earlier).
   if (error?.code === "23P01") return { ok: false, error: CONFLICT_MESSAGE };
   if (error || !appointment) return { ok: false, error: error?.message || "Couldn't book that appointment." };
+  await syncOrderDateToAppointment(admin, opts.orderId, opts.dateStr);
   return { ok: true, appointmentId: appointment.id };
 }
 
@@ -298,14 +299,14 @@ export async function reschedulePickupAppointment(opts: {
 
   const { data: appt } = await admin
     .from("pickup_appointments")
-    .select("appointment_type, orders:order_id(delivery_drive_minutes, due_date)")
+    .select("appointment_type, order_id, orders:order_id(delivery_drive_minutes, due_date, schedule_floor_date)")
     .eq("id", opts.appointmentId).maybeSingle();
   if (!appt) return { ok: false, error: "Appointment not found." };
   const kind: Kind = appt.appointment_type === "delivery" ? "delivery" : "pickup";
   const driveMinutes = (appt as any).orders?.delivery_drive_minutes ?? 0;
 
   if (!(opts.override && opts.rescheduledBy === "admin")) {
-    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, excludeAppointmentId: opts.appointmentId, notBefore: opts.rescheduledBy === "customer" ? (appt as any).orders?.due_date : null, minLeadMinutes: opts.rescheduledBy === "customer" ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
+    const available = await isSlotStillAvailable(opts.dateStr, opts.time, { kind, driveMinutes, excludeAppointmentId: opts.appointmentId, notBefore: opts.rescheduledBy === "customer" ? ((appt as any).orders?.schedule_floor_date || (appt as any).orders?.due_date) : null, minLeadMinutes: opts.rescheduledBy === "customer" ? CUSTOMER_MIN_LEAD_MINUTES : 0 });
     if (!available) return { ok: false, error: CONFLICT_MESSAGE };
   }
 
@@ -322,7 +323,18 @@ export async function reschedulePickupAppointment(opts: {
 
   if (error?.code === "23P01") return { ok: false, error: CONFLICT_MESSAGE };
   if (error) return { ok: false, error: error.message };
+  await syncOrderDateToAppointment(admin, (appt as any).order_id, opts.dateStr);
   return { ok: true };
+}
+
+// The order's pickup/delivery date follows the scheduled appointment, so the
+// orders list shows the real date (and doesn't flag a scheduled order as
+// overdue). The estimate from before booking is kept as the earliest date a
+// customer may schedule, so they can still move to an earlier day.
+async function syncOrderDateToAppointment(admin: ReturnType<typeof createAdminClient>, orderId: string, dateStr: string) {
+  const { data: o } = await admin.from("orders").select("due_date, schedule_floor_date").eq("id", orderId).maybeSingle();
+  if (!o) return;
+  await admin.from("orders").update({ due_date: dateStr, schedule_floor_date: o.schedule_floor_date || o.due_date || null }).eq("id", orderId);
 }
 
 export async function cancelPickupAppointment(appointmentId: string): Promise<{ ok: true } | { ok: false; error: string }> {

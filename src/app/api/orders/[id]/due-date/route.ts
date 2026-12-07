@@ -39,7 +39,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return d.toISOString().slice(0, 10);
   }
 
-  const updatePayload: Record<string, any> = { due_date: dueDate || null };
+  const updatePayload: Record<string, any> = { due_date: dueDate || null, schedule_floor_date: null };
   if (!isProductionLocked) {
     updatePayload.production_date = dueDate ? oneDayBefore(dueDate) : null;
   }
