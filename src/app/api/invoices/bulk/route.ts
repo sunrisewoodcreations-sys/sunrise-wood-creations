@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
     for (const inv of invoices) {
       if (!inv.pdf_url) continue;
       try {
-        const res = await fetch(inv.pdf_url);
+        const res = await fetch(`${inv.pdf_url}?v=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) continue;
         const src = await PDFDocument.load(await res.arrayBuffer());
         const pages = await merged.copyPages(src, src.getPageIndices());
@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
   for (const inv of invoices) {
     if (!inv.pdf_url) continue;
     try {
-      const res = await fetch(inv.pdf_url);
+      const res = await fetch(`${inv.pdf_url}?v=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) continue;
       const buffer = Buffer.from(await res.arrayBuffer());
       const orderTitle = (inv as any).orders?.title || "order";
