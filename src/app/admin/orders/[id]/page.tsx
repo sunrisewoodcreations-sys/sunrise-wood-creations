@@ -21,8 +21,6 @@ import { formatCalendarDate } from "@/lib/dateDisplay";
 import SendStatusEmailButton from "@/components/SendStatusEmailButton";
 import SendInvoiceButton from "@/components/SendInvoiceButton";
 import OrderChat from "@/components/OrderChat";
-import PicketUsageItemForm from "@/components/PicketUsageItemForm";
-import PicketUsageForm from "@/components/PicketUsageForm";
 import AdminScheduleForm from "@/components/AdminScheduleForm";
 import PickupProofPhotos from "@/components/PickupProofPhotos";
 import { listProofPhotos } from "@/lib/pickupProof";
@@ -116,6 +114,19 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
     .eq("order_id", order.id)
     .order("created_at", { ascending: true });
 
+  // Planter orders: pickets and cost come from the cut list (read-only).
+  const planterLines = (orderItems || []).filter((it: any) => it.product_type === "planter");
+  const planterUsage = planterLines.length > 0
+    ? {
+        pickets: planterLines.reduce((a: number, it: any) => a + (it.pickets_used || 0), 0),
+        cents: planterLines.reduce((a: number, it: any) => a + (it.material_cost_cents || 0), 0),
+        planned: planterLines.some((it: any) => it.material_cost_planned)
+      }
+    : order.product_type === "planter"
+      ? { pickets: (order as any).pickets_used || 0, cents: (order as any).material_cost_cents || 0, planned: !!(order as any).material_cost_planned }
+      : null;
+  const hasPlanterUsage = planterUsage && (planterUsage.pickets > 0 || planterUsage.cents > 0);
+
   // The one cornhole line that carries the order's cost box (top, frame, bags, design fee).
   const cornholeLines = (orderItems || []).filter((it: any) => it.product_type === "cornhole");
   const mainCornholeId = (cornholeLines.find((it: any) => !/^\s*(design fee|cornhole bags)/i.test(it.title || "")) || cornholeLines[0])?.id;
@@ -183,15 +194,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
                 initialDesign={it.design_cost_cents ?? null}
               />
             ) :
-            it.product_type === "planter" && (
-              <PicketUsageItemForm
-                key={it.id}
-                orderItemId={it.id}
-                itemTitle={it.title}
-                initialPicketsUsed={it.pickets_used}
-                initialMaterialCostCents={it.material_cost_cents}
-              />
-            )
+            null
           ))
         ) : order.product_type === "cornhole" ? (
           <CornholeCostsForm
@@ -203,13 +206,17 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
             initialDesign={(order as any).design_cost_cents ?? null}
           />
         ) : (
-          order.product_type === "planter" && (
-            <PicketUsageForm
-              orderId={order.id}
-              initialPicketsUsed={order.pickets_used}
-              initialMaterialCostCents={order.material_cost_cents}
-            />
-          )
+          null
+        )}
+
+        {hasPlanterUsage && planterUsage && (
+          <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg bg-white px-4 py-3 text-sm text-[#1E3A5F]">
+            <div className="flex flex-wrap gap-x-6 gap-y-1">
+              <span><span className="text-[#1E3A5F]/60">Pickets used:</span> <span className="font-semibold">{planterUsage.pickets}</span></span>
+              <span><span className="text-[#1E3A5F]/60">Cost to make:</span> <span className="font-semibold">${(planterUsage.cents / 100).toFixed(2)}</span></span>
+            </div>
+            <p className="text-xs text-[#1E3A5F]/50 mt-1">Comes from the cut list{planterUsage.planned ? " (estimate until the pieces are added to stock)" : ""}. Not editable.</p>
+          </div>
         )}
 
         {orderItems && orderItems.length > 1 && (
