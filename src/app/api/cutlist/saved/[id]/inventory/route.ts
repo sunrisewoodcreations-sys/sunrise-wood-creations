@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markOldestWaitingOrderReady, giveBuiltUnitToOrder } from "@/lib/inventoryFulfillment";
 import { recordBuiltUnit } from "@/lib/builtUnits";
+import { buildPicketPlan, cedarBoardsNeeded } from "@/lib/picketPlan";
 
 type Item = { productId: string; name: string; quantity: number; added?: number; orderId?: string };
 
@@ -44,10 +45,25 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: "All of those were already added." }, { status: 409 });
   }
 
+  // How many pickets each piece really uses comes from the cut list: it packs every
+  // planter in the plan onto as few boards as possible, so the real total can be
+  // less than "pickets per planter" x quantity. Worked out once, then kept with the plan.
+  const adminForPlan = createAdminClient();
+  let picketPlan: number[][] | null = Array.isArray(inv.picketPlan) ? inv.picketPlan : null;
+  if (!picketPlan) {
+    try {
+      const { data: prods } = await adminForPlan.from("products").select("id, pickets_per_unit").in("id", Array.from(new Set(items.map(i => i.productId))));
+      const per: Record<string, number> = {};
+      (prods || []).forEach((p: any) => { per[p.id] = p.pickets_per_unit || 0; });
+      picketPlan = buildPicketPlan(items.map(i => ({ productId: i.productId, quantity: i.quantity })), per, cedarBoardsNeeded(list.result_json));
+    } catch (err) { console.error("Picket plan failed, using pickets per planter:", err); }
+  }
+  const unitPickets: number | undefined = picketPlan?.[idx]?.[items[idx].added ?? 0];
+
   // Claim this line first so a double-tap can't add twice.
   const newItems = items.map((i, n) => n === idx ? { ...i, added: (i.added ?? 0) + 1 } : i);
   const allDone = newItems.every(i => (i.added ?? 0) >= i.quantity);
-  const claimed = { ...list.result_json, inventory: { ...inv, items: newItems, status: allDone ? "added" : "pending", ...(allDone ? { addedAt: new Date().toISOString() } : {}) } };
+  const claimed = { ...list.result_json, inventory: { ...inv, items: newItems, ...(picketPlan ? { picketPlan } : {}), status: allDone ? "added" : "pending", ...(allDone ? { addedAt: new Date().toISOString() } : {}) } };
   const { data: claimRows, error: claimErr } = await supabase
     .from("saved_cut_lists").update({ result_json: claimed }).eq("id", list.id)
     .eq("result_json->inventory->>status", "pending").select("id");
@@ -60,7 +76,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const target = items[idx].orderId;
   // The piece is built now: its pickets come out of inventory and it remembers its cost.
   let unit: { id: string | null; costCents: number; pickets?: number; warning?: string } = { id: null, costCents: 0 };
-  try { unit = await recordBuiltUnit(admin, productId); } catch (err) { console.error("Recording built piece failed:", err); }
+  try { unit = await recordBuiltUnit(admin, productId, unitPickets); } catch (err) { console.error("Recording built piece failed:", err); }
   let order = null as { id: string; title: string; customerName: string | null } | null;
   let toOrder = false;
 
