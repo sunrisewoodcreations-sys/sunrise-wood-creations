@@ -1,3 +1,4 @@
+import { sumCostParts } from "@/lib/costBreakdown";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendFinancialReportEmail } from "@/lib/email";
@@ -129,6 +130,7 @@ async function buildFinancialReportPdf(opts: {
   totalRevenue: number;
   totalCost: number;
   totalMaterialsCost: number;
+  parts: { topCents: number; frameCents: number; bagsCents: number; designCents: number };
   totalProfit: number;
   salesTaxOwed: number;
   michiganIncomeTaxOwed: number;
@@ -162,7 +164,7 @@ async function buildFinancialReportPdf(opts: {
   y -= 18;
 
   for (const row of opts.rows) {
-    if (y < 220) break; // single-page cap; long histories should use the Reports tab instead
+    if (y < 360) break; // single-page cap; long histories should use the Reports tab instead
     page.drawText(row.name.slice(0, 40), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.revenue.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
@@ -178,10 +180,18 @@ async function buildFinancialReportPdf(opts: {
     page.drawText(label, { x: 40, y: yy, size: 11, font: bold, color: NAVY });
     page.drawText(value, { x: 300, y: yy, size: 11, font: bold, color: color || NAVY });
   }
-  summaryRow("Total sales:", `$${opts.totalRevenue.toFixed(2)}`, y); y -= 20;
-  summaryRow("Total cost:", `$${opts.totalCost.toFixed(2)}`, y); y -= 20;
-  summaryRow("  of which materials (planters):", `$${opts.totalMaterialsCost.toFixed(2)}`, y); y -= 20;
-  summaryRow("Profit:", `$${opts.totalProfit.toFixed(2)}`, y, opts.totalProfit >= 0 ? GREEN : EMBER); y -= 20;
+  summaryRow("Total sales (what customers paid):", `$${opts.totalRevenue.toFixed(2)}`, y); y -= 20;
+  summaryRow("Sales tax (6% MI) you collected:", `-$${opts.salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 20;
+  summaryRow("Sales before tax:", `$${(opts.totalRevenue - opts.salesTaxOwed).toFixed(2)}`, y); y -= 20;
+  const partLines: [string, number][] = [["Tops", opts.parts.topCents], ["Frames", opts.parts.frameCents], ["Bags", opts.parts.bagsCents], ["Design fee", opts.parts.designCents]];
+  const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
+  for (const [label, cents] of partLines) {
+    if (cents > 0) { page.drawText(`   ${label}`, { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${(cents / 100).toFixed(2)}`, { x: 300, y, size: 9, font, color: GRAY }); y -= 14; }
+  }
+  const otherCost = Math.max(0, opts.totalCost - partsTotal);
+  if (otherCost > 0.004) { page.drawText("   Other materials / product costs", { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${otherCost.toFixed(2)}`, { x: 300, y, size: 9, font, color: GRAY }); y -= 14; }
+  summaryRow("Total costs:", `-$${opts.totalCost.toFixed(2)}`, y, EMBER); y -= 20;
+  summaryRow("What you actually made (profit):", `$${opts.totalProfit.toFixed(2)}`, y, opts.totalProfit >= 0 ? GREEN : EMBER); y -= 20;
   summaryRow("Sales tax owed (6% MI):", `$${opts.salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 20;
   summaryRow(`Michigan income tax (${opts.michiganPercent}%):`, `$${opts.michiganIncomeTaxOwed.toFixed(2)}`, y, EMBER); y -= 20;
   summaryRow(`Federal income tax set-aside (${opts.federalPercent}%):`, `$${opts.federalIncomeTaxOwed.toFixed(2)}`, y, EMBER); y -= 34;
@@ -232,7 +242,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   const { data: ordersInRange } = pickedUpOrderIds.length > 0
     ? await admin
         .from("orders")
-        .select("id, title, quantity, price_cents, product_id, material_cost_cents, products:product_id(name, cost_cents)")
+        .select("id, title, quantity, price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
         .in("id", pickedUpOrderIds)
     : { data: [] as any[] };
 
@@ -241,7 +251,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   const { data: itemRows } = orderIds.length > 0
     ? await admin
         .from("order_items")
-        .select("order_id, title, quantity, unit_price_cents, product_id, material_cost_cents, products:product_id(name, cost_cents)")
+        .select("order_id, title, quantity, unit_price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
         .in("order_id", orderIds)
     : { data: [] as any[] };
 
@@ -308,6 +318,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
     totalRevenue,
     totalCost,
     totalMaterialsCost,
+    parts: sumCostParts(itemRows || [], ordersInRange || []),
     totalProfit,
     salesTaxOwed,
     michiganIncomeTaxOwed,

@@ -176,9 +176,9 @@ export default async function ReportsPage() {
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{quarterLabel}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <SummaryBox label="Total sales" value={`$${quarterTotals.revenue.toFixed(2)}`} />
-        <SummaryBox label="Profit" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
+        <SummaryBox label="What you actually made (profit)" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${quarterTotals.picketsUsed}`} />
-        <SummaryBox label="Materials cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Materials & parts cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Sales tax owed (6% MI)" value={`$${quarterTax.salesTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${quarterTax.michiganTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${quarterTax.federalTax.toFixed(2)}`} color="text-ember" />
@@ -188,9 +188,9 @@ export default async function ReportsPage() {
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Year to date ({year})</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <SummaryBox label="Total sales" value={`$${yearTotals.revenue.toFixed(2)}`} />
-        <SummaryBox label="Profit" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
+        <SummaryBox label="What you actually made (profit)" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${yearTotals.picketsUsed}`} />
-        <SummaryBox label="Materials cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Materials & parts cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Sales tax owed (6% MI)" value={`$${yearTax.salesTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${yearTax.michiganTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${yearTax.federalTax.toFixed(2)}`} color="text-ember" />
@@ -199,7 +199,7 @@ export default async function ReportsPage() {
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
-        control in Report Settings. Profit is after the 6% sales tax is taken out. It only reflects items with a cost entered in Products, or picket usage
+        control in Report Settings. Profit is after the 6% sales tax is taken out. Costs come from the top, frame, bags and design fee you enter on each cornhole order, the cost entered in Products, or picket usage
         logged on planter orders. Confirm exact amounts with your tax preparer.
       </p>
     </div>
