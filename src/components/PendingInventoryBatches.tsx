@@ -8,7 +8,7 @@ export type PendingBatch = {
   id: string;
   name: string;
   createdAt: string;
-  items: { productId: string; name: string; quantity: number; added?: number; orderId?: string; customerName?: string; orderTitle?: string }[];
+  items: { productId: string; name: string; quantity: number; added?: number; orderId?: string; customerName?: string; orderTitle?: string; pickets?: number; costCents?: number }[];
 };
 
 function Batch({ batch }: { batch: PendingBatch }) {
@@ -59,6 +59,15 @@ function Batch({ batch }: { batch: PendingBatch }) {
     <li className="px-4 py-3">
       <div className="text-sm font-semibold text-walnut">{batch.name}</div>
       <div className="text-xs text-walnut/60 mb-2">Saved {new Date(batch.createdAt).toLocaleDateString()}</div>
+      {batch.items.some(i => i.costCents != null) && (
+        <div className="text-xs text-walnut mb-2 bg-[#1E3A5F]/5 rounded-md px-2 py-1.5">
+          <span className="font-semibold">Cost to make (pickets): ${(batch.items.reduce((a, i) => a + (i.costCents || 0), 0) / 100).toFixed(2)}</span>
+          {batch.items.length > 1 && batch.items.map((i, n) => i.costCents != null ? (
+            <div key={n} className="text-walnut/70">{i.name}{i.quantity > 1 ? ` × ${i.quantity}` : ""}: ${(i.costCents / 100).toFixed(2)} · {i.pickets} pickets</div>
+          ) : null)}
+          {batch.items.length === 1 && batch.items[0].pickets != null && <span className="text-walnut/70"> · {batch.items[0].pickets} pickets</span>}
+        </div>
+      )}
       <ul className="space-y-2 mb-3">
         {batch.items.flatMap((i, itemIndex) =>
           Array.from({ length: i.quantity }, (_, u) => {
