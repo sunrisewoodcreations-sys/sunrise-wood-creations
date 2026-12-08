@@ -156,7 +156,7 @@ async function buildFinancialReportPdf(opts: {
   page.drawLine({ start: { x: 40, y: y + 14 }, end: { x: width - 40, y: y + 14 }, thickness: 1, color: LIGHT_LINE });
   page.drawText("Item", { x: col.name, y, size: 9, font: bold, color: NAVY });
   page.drawText("Qty", { x: col.qty, y, size: 9, font: bold, color: NAVY });
-  page.drawText("Revenue", { x: col.revenue, y, size: 9, font: bold, color: NAVY });
+  page.drawText("Revenue (no tax)", { x: col.revenue, y, size: 9, font: bold, color: NAVY });
   page.drawText("Cost", { x: col.cost, y, size: 9, font: bold, color: NAVY });
   page.drawText("Profit", { x: col.profit, y, size: 9, font: bold, color: NAVY });
   y -= 10;
@@ -167,7 +167,7 @@ async function buildFinancialReportPdf(opts: {
     if (y < 380) break; // single-page cap; long histories should use the Reports tab instead
     page.drawText(row.name.slice(0, 40), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
-    page.drawText(`$${row.revenue.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
+    page.drawText(`$${(row.revenue / (1 + SALES_TAX_RATE)).toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.cost.toFixed(2)}`, { x: col.cost, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.profit.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: row.profit >= 0 ? GREEN : EMBER });
     y -= 16;
@@ -180,9 +180,9 @@ async function buildFinancialReportPdf(opts: {
     page.drawText(label, { x: 40, y: yy, size: 11, font: bold, color: NAVY });
     page.drawText(value, { x: 300, y: yy, size: 11, font: bold, color: color || NAVY });
   }
-  summaryRow("Total sales (what customers paid):", `$${opts.totalRevenue.toFixed(2)}`, y); y -= 20;
-  summaryRow("Sales tax (6% MI) you collected:", `-$${opts.salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 20;
-  summaryRow("Sales before tax:", `$${(opts.totalRevenue - opts.salesTaxOwed).toFixed(2)}`, y); y -= 20;
+  summaryRow("Customers paid (includes sales tax):", `$${opts.totalRevenue.toFixed(2)}`, y); y -= 20;
+  summaryRow("Sales tax (6% MI) - goes to the state:", `-$${opts.salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 20;
+  summaryRow("Revenue (without sales tax):", `$${(opts.totalRevenue - opts.salesTaxOwed).toFixed(2)}`, y); y -= 20;
   const partLines: [string, number][] = [["Tops", opts.parts.topCents], ["Frames", opts.parts.frameCents], ["Bags", opts.parts.bagsCents], ["Design fee", opts.parts.designCents], ["Cedar", opts.parts.cedarCents]];
   const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
   for (const [label, cents] of partLines) {
