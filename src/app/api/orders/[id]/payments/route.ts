@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { validatePaymentInput, syncOrderPaid } from "@/lib/payments";
+import { regenerateInvoiceIfExists } from "@/lib/invoice";
 
 async function requireAdmin() {
   const supabase = createClient();
@@ -87,5 +88,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     await admin.from("order_status_history").update({ created_at: update.paid_at }).eq("order_id", params.id).eq("status", "deposit_received");
   }
   if (hasMethod) await syncOrderPaid(admin, params.id);
+  // Keep the saved invoice PDF in step with the edit (quietly: no email).
+  try { await regenerateInvoiceIfExists(params.id); } catch (err) { console.error("Invoice refresh failed:", err); }
   return NextResponse.json({ ok: true, movedDepositStep: isFirst });
 }

@@ -644,7 +644,9 @@ export async function releaseReservedStock(admin: ReturnType<typeof createAdminC
 
 export async function generateInvoicePdfForOrder(
   order: any,
-  customer: { full_name: string; email?: string }
+  customer: { full_name: string; email?: string },
+  // Redrawing an existing invoice must not touch stock or order status.
+  opts: { skipStockCheck?: boolean } = {}
 ): Promise<{ pdfBuffer: Buffer; invoiceNumber: number; invoiceYear: number; paidInFull: boolean } | null> {
   const admin = createAdminClient();
 
@@ -655,7 +657,7 @@ export async function generateInvoicePdfForOrder(
 
   const hasLineItems = orderItems && orderItems.length > 0;
 
-  await checkStockAndAutoMarkReady(admin, order);
+  if (!opts.skipStockCheck) await checkStockAndAutoMarkReady(admin, order);
 
   // An order should only ever have ONE invoice number — reused and
   // updated in place as the balance changes (e.g. a deposit invoice
@@ -843,4 +845,20 @@ export async function issueInvoiceForOrder(
       console.error("Invoice email failed to send:", err);
     }
   }
+}
+
+
+// Redraws an order's existing invoice from the current order and payments
+// (same invoice number, no emails, no stock or status changes). Used when a
+// payment is edited so the saved PDF matches. Does nothing if the order has
+// no invoice yet.
+export async function regenerateInvoiceIfExists(orderId: string): Promise<boolean> {
+  const admin = createAdminClient();
+  const { data: inv } = await admin.from("invoices").select("id").eq("order_id", orderId).limit(1).maybeSingle();
+  if (!inv) return false;
+  const { data: order } = await admin.from("orders").select("*, profiles:customer_id(full_name, email)").eq("id", orderId).maybeSingle();
+  if (!order) return false;
+  const customer = (order as any).profiles || { full_name: "Customer" };
+  const result = await generateInvoicePdfForOrder(order, customer, { skipStockCheck: true });
+  return !!result;
 }
