@@ -164,6 +164,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
         {orderItems && orderItems.length > 0 ? (
           orderItems.map((it: any) => (
+            it.product_type === "cornhole" && /^\s*design fee/i.test(it.title || "") ? null :
             it.product_type === "cornhole" ? (
               <CornholeCostsForm
                 key={it.id}
@@ -173,6 +174,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
                 initialTop={it.top_cost_cents ?? null}
                 initialFrame={it.frame_cost_cents ?? null}
                 initialBags={it.bags_cost_cents ?? null}
+                initialDesign={it.design_cost_cents ?? null}
               />
             ) :
             it.product_type === "planter" && (
@@ -192,6 +194,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
             initialTop={(order as any).top_cost_cents ?? null}
             initialFrame={(order as any).frame_cost_cents ?? null}
             initialBags={(order as any).bags_cost_cents ?? null}
+            initialDesign={(order as any).design_cost_cents ?? null}
           />
         ) : (
           order.product_type === "planter" && (
