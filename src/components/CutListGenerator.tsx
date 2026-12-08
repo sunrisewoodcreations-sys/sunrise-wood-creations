@@ -190,7 +190,7 @@ export default function CutListGenerator({
     });
     const mergedItems = Array.from(merged.values());
     setGenItems(mergedItems);
-    setAutoSent(mergedItems.length > 0);
+    setAutoSent(false);
     const normalParts = allParts.filter(p => !p.isTrim);
     const trimParts = allParts.filter(p => p.isTrim);
     const result = {
@@ -201,20 +201,32 @@ export default function CutListGenerator({
     };
     setGenerated(result);
     cuts.load(null);
-    // Put it on the Home Screen right away so it can be added to stock later,
-    // whether or not there are orders for it yet.
-    if (mergedItems.length > 0) {
-      fetch("/api/cutlist/saved", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: `${label} — ${new Date().toLocaleDateString()}`,
-          boardLength, kerf,
-          resultJson: { ...result, inventory: { status: "pending", items: mergedItems } }
-        })
-      }).then(r => r.json()).then(j => { if (j?.id) cuts.attach(j.id); router.refresh(); }).catch(() => null);
-    }
     setSaveMessage("");
+  }
+
+  // Only when you tap the button does the cut list go to the Home Screen.
+  async function handleAddToHome() {
+    if (!generated || genItems.length === 0) return;
+    setSaving(true);
+    const res = await fetch("/api/cutlist/saved", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: `${generated.label} — ${new Date().toLocaleDateString()}`,
+        boardLength, kerf,
+        resultJson: { ...generated, inventory: { status: "pending", items: genItems }, cutProgress: cuts.progress }
+      })
+    });
+    setSaving(false);
+    if (res.ok) {
+      const j = await res.json().catch(() => null);
+      if (j?.id) cuts.attach(j.id);
+      setAutoSent(true);
+      setSaveMessage("");
+      router.refresh();
+    } else {
+      setSaveMessage("Couldn't add it to the Home Screen. Try again.");
+    }
   }
 
   async function handleSave() {
@@ -226,14 +238,14 @@ export default function CutListGenerator({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name, boardLength, kerf,
-        resultJson: { ...(genItems.length > 0 && !autoSent ? { ...generated, inventory: { status: "pending", items: genItems } } : generated), cutProgress: cuts.progress }
+        resultJson: { ...generated, cutProgress: cuts.progress }
       })
     });
     setSaving(false);
     if (res.ok) {
       const j = await res.json().catch(() => null);
       if (j?.id) cuts.attach(j.id);
-      setSaveMessage(genItems.length > 0 && !autoSent ? "Saved. It now shows on your Home Screen under \"Ready to add to inventory\"." : "Saved.");
+      setSaveMessage("Saved.");
       setListName("");
       router.refresh();
     }
@@ -391,6 +403,7 @@ export default function CutListGenerator({
             <input value={listName} onChange={e => setListName(e.target.value)} placeholder="Name this cut list (optional)" className="border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm flex-1 min-w-[200px]" />
             <AdminButton onClick={handleSave} disabled={saving}>{saving ? "Saving..." : "Save this cut list"}</AdminButton>
             <AdminButton variant="secondary" onClick={() => window.print()}>Print / Save as PDF</AdminButton>
+            {genItems.length > 0 && !autoSent && <AdminButton onClick={handleAddToHome} disabled={saving}>Add to Home Screen</AdminButton>}
             {autoSent && <span className="text-sm font-semibold text-sage">On your Home Screen — add to stock there.</span>}
             {saveMessage && <span className="text-sm font-semibold text-sage">{saveMessage}</span>}
           </div>
