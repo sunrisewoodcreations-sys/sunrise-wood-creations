@@ -6,6 +6,9 @@ import SendInvoiceButton from "@/components/SendInvoiceButton";
 import SendStatusEmailButton from "@/components/SendStatusEmailButton";
 import { formatCalendarDate } from "@/lib/dateDisplay";
 import { getMaterialRequirements } from "@/lib/materialPlanning";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { buildPicketPlan, cedarBoardsNeeded } from "@/lib/picketPlan";
+import { estimatePicketCosts } from "@/lib/pickets";
 import PendingInventoryBatches, { PendingBatch } from "@/components/PendingInventoryBatches";
 
 // Same Eastern-time helpers already duplicated across the other report
@@ -305,7 +308,25 @@ export default async function DashboardPage() {
     .limit(50);
   const pendingBatches: PendingBatch[] = (savedLists || [])
     .filter((l: any) => l.result_json?.inventory?.status === "pending" && Array.isArray(l.result_json.inventory.items))
-    .map((l: any) => ({ id: l.id, name: l.name, createdAt: l.created_at, items: l.result_json.inventory.items }));
+    .map((l: any) => ({ id: l.id, name: l.name, createdAt: l.created_at, items: l.result_json.inventory.items, _json: l.result_json }));
+
+  // What each waiting batch costs to make, from its cut list's real picket count.
+  // Read-only: shown on the Home Screen, never typed in.
+  try {
+    const adminDb = createAdminClient();
+    const prodIds = Array.from(new Set(pendingBatches.flatMap(b => b.items.map(i => i.productId))));
+    const { data: prodRows } = prodIds.length ? await adminDb.from("products").select("id, pickets_per_unit").in("id", prodIds) : { data: [] as any[] };
+    const perUnit: Record<string, number> = {};
+    (prodRows || []).forEach((p: any) => { perUnit[p.id] = p.pickets_per_unit || 0; });
+    for (const b of pendingBatches as any[]) {
+      const plan = buildPicketPlan(b.items.map((i: any) => ({ productId: i.productId, quantity: i.quantity })), perUnit, cedarBoardsNeeded(b._json));
+      if (!plan) continue;
+      const totals = plan.map((l: number[]) => l.reduce((a, n) => a + n, 0));
+      const costs = await estimatePicketCosts(adminDb, totals);
+      if (!costs) continue;
+      b.items.forEach((i: any, n: number) => { i.pickets = totals[n]; i.costCents = costs[n]; });
+    }
+  } catch (e) { console.error("Batch cost failed:", e); }
 
   const [{ count: pendingReviewsCount }, { count: pendingFaqCount }] = await Promise.all([
     supabase.from("product_reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
