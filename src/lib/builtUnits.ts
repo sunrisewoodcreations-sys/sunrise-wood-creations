@@ -8,9 +8,11 @@ export type Line = { kind: "item" | "order"; id: string; product_id: string };
 // first) and remember what they cost. If there aren't enough pickets logged,
 // the piece still counts, priced at the product's automatic cost, and a warning
 // comes back so it can be shown.
-export async function recordBuiltUnit(admin: Admin, productId: string): Promise<{ id: string | null; costCents: number; pickets: number; warning?: string }> {
+// `picketsOverride` is the real number of pickets this piece used according to the
+// cut list (the plan's share); without it the product's pickets-per-piece is used.
+export async function recordBuiltUnit(admin: Admin, productId: string, picketsOverride?: number): Promise<{ id: string | null; costCents: number; pickets: number; warning?: string }> {
   const { data: product } = await admin.from("products").select("pickets_per_unit, cost_cents").eq("id", productId).maybeSingle();
-  const per = (product as any)?.pickets_per_unit || 0;
+  const per = picketsOverride != null ? picketsOverride : ((product as any)?.pickets_per_unit || 0);
   let costCents = (product as any)?.cost_cents || 0;
   let allocations: any[] = [];
   let warning: string | undefined;
@@ -31,10 +33,14 @@ export async function recordBuiltUnit(admin: Admin, productId: string): Promise<
 async function addCostToLine(admin: Admin, line: Line, cents: number, pickets = 0) {
   if (cents === 0 && pickets === 0) return;
   const table = line.kind === "item" ? "order_items" : "orders";
-  const { data } = await admin.from(table).select("material_cost_cents, pickets_used").eq("id", line.id).maybeSingle();
+  const { data } = await admin.from(table).select("material_cost_cents, pickets_used, material_cost_planned").eq("id", line.id).maybeSingle();
+  // A cost estimated from the cut list is replaced by the real cost of the first
+  // piece built, then real costs add up from there.
+  const planned = !!(data as any)?.material_cost_planned;
   await admin.from(table).update({
-    material_cost_cents: ((data as any)?.material_cost_cents || 0) + cents,
-    pickets_used: ((data as any)?.pickets_used || 0) + pickets
+    material_cost_cents: (planned ? 0 : ((data as any)?.material_cost_cents || 0)) + cents,
+    pickets_used: (planned ? 0 : ((data as any)?.pickets_used || 0)) + pickets,
+    material_cost_planned: false
   }).eq("id", line.id);
 }
 
