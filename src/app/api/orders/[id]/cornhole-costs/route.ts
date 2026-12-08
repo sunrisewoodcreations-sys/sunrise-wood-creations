@@ -33,9 +33,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     if (item.product_type !== "cornhole") return NextResponse.json({ error: "These costs only apply to cornhole items." }, { status: 400 });
     const { error } = await admin.from("order_items").update(update).eq("id", item.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    // The design fee line has no costs of its own (they live on the set), so nothing is counted twice.
+    // One cost box per order: every other cornhole line (bags, design fee, extra
+    // sets) carries no cost of its own, so nothing is counted twice.
     await admin.from("order_items").update({ top_cost_cents: null, frame_cost_cents: null, bags_cost_cents: null, design_cost_cents: null, material_cost_cents: null })
-      .eq("order_id", params.id).ilike("title", "design fee%");
+      .eq("order_id", params.id).eq("product_type", "cornhole").neq("id", item.id);
   } else {
     const { data: order } = await admin.from("orders").select("id, product_type").eq("id", params.id).maybeSingle();
     if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
