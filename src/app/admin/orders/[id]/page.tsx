@@ -209,13 +209,17 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
           null
         )}
 
-        {hasPlanterUsage && planterUsage && (
+        {planterUsage && (
           <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg bg-white px-4 py-3 text-sm text-[#1E3A5F]">
             <div className="flex flex-wrap gap-x-6 gap-y-1">
               <span><span className="text-[#1E3A5F]/60">Pickets used:</span> <span className="font-semibold">{planterUsage.pickets}</span></span>
               <span><span className="text-[#1E3A5F]/60">Cost to make:</span> <span className="font-semibold">${(planterUsage.cents / 100).toFixed(2)}</span></span>
             </div>
-            <p className="text-xs text-[#1E3A5F]/50 mt-1">Comes from the cut list{planterUsage.planned ? " (estimate until the pieces are added to stock)" : ""}. Not editable.</p>
+            <p className="text-xs text-[#1E3A5F]/50 mt-1">
+              {hasPlanterUsage
+                ? <>Comes from the cut list{planterUsage.planned ? " (estimate until the pieces are added to stock)" : ""}. Not editable.</>
+                : <>Not figured yet. Generate the cut list for this order and tap Add to Home Screen, and the pickets and cost fill in here.</>}
+            </p>
           </div>
         )}
 
