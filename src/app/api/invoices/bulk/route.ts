@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { invoiceFileName } from "@/lib/invoiceNames";
 import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -100,6 +101,34 @@ export async function GET(req: NextRequest) {
 
   if (!invoices || invoices.length === 0) {
     return NextResponse.json({ error: "No paid invoices found for that period." }, { status: 404 });
+  }
+
+  // One combined PDF (every invoice back to back, in invoice-number order).
+  if (req.nextUrl.searchParams.get("format") === "pdf") {
+    const merged = await PDFDocument.create();
+    let count = 0;
+    for (const inv of invoices) {
+      if (!inv.pdf_url) continue;
+      try {
+        const res = await fetch(inv.pdf_url);
+        if (!res.ok) continue;
+        const src = await PDFDocument.load(await res.arrayBuffer());
+        const pages = await merged.copyPages(src, src.getPageIndices());
+        pages.forEach(pg => merged.addPage(pg));
+        count++;
+      } catch {
+        // Skip any invoice whose PDF can't be read rather than failing the whole file.
+      }
+    }
+    if (count === 0) return NextResponse.json({ error: "No invoice PDFs could be read for that period." }, { status: 404 });
+    const bytes = await merged.save();
+    return new NextResponse(Buffer.from(bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="invoices-${range.label}.pdf"`
+      }
+    });
   }
 
   const zip = new JSZip();
