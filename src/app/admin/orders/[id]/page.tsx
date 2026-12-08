@@ -258,7 +258,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
           </div>
         ) : null}
 
-        <StatusUpdater orderId={order.id} productType={order.product_type as ProductType} currentStatus={order.status} fulfillmentMethod={order.fulfillment_method} />
+        <StatusUpdater orderId={order.id} productType={order.product_type as ProductType} currentStatus={order.status} fulfillmentMethod={order.fulfillment_method} balanceCents={Math.max(0, (order.price_cents || 0) - (order.amount_paid_cents || 0))} />
         <ProgressTracker fulfillmentMethod={order.fulfillment_method} productType={order.product_type as ProductType} currentStatus={order.status} statusTimestamps={applyStepDates(statusTimestamps, order, payments[0]?.paid_at)} />
 
         <div className="mt-4 pt-4 border-t border-[#1E3A5F]/10">

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { stepsFor, ProductType } from "@/lib/statusSteps";
 import PaymentEntry from "@/components/PaymentEntry";
 
-export default function StatusUpdater({ orderId, productType, currentStatus, fulfillmentMethod }: {
+export default function StatusUpdater({ orderId, productType, currentStatus, fulfillmentMethod, balanceCents = 0 }: {
   fulfillmentMethod?: string | null;
+  balanceCents?: number;
   orderId: string;
   productType: ProductType;
   currentStatus: string;
@@ -19,12 +20,19 @@ export default function StatusUpdater({ orderId, productType, currentStatus, ful
   const steps = stepsFor(productType, fulfillmentMethod);
 
   const [askDeposit, setAskDeposit] = useState(false);
+  const [askBalance, setAskBalance] = useState(false);
 
   async function handleChange(newStatus: string) {
     // Marking the deposit received means asking how much and how it was paid;
     // the status only changes once that payment is saved.
     if (newStatus === "deposit_received" && currentStatus !== "deposit_received") {
       setAskDeposit(true);
+      return;
+    }
+    // Marking picked up with money still owed asks how they paid the rest;
+    // the status only changes once that payment is saved.
+    if (newStatus === "picked_up" && currentStatus !== "picked_up" && balanceCents > 0) {
+      setAskBalance(true);
       return;
     }
     await applyStatus(newStatus);
@@ -55,7 +63,7 @@ export default function StatusUpdater({ orderId, productType, currentStatus, ful
     <div>
       <div className="flex items-center gap-3">
         <select
-          value={askDeposit ? "deposit_received" : status}
+          value={askDeposit ? "deposit_received" : askBalance ? "picked_up" : status}
           onChange={e => handleChange(e.target.value)}
           disabled={loading}
           className="border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm"
@@ -87,6 +95,30 @@ export default function StatusUpdater({ orderId, productType, currentStatus, ful
               }
             }}
             onCancel={() => setAskDeposit(false)}
+          />
+        </div>
+      )}
+      {askBalance && (
+        <div className="mt-3 bg-cream border border-[#1E3A5F]/10 rounded-lg p-4">
+          <div className="text-sm font-semibold text-[#1E3A5F] mb-1">How did they pay the remaining balance?</div>
+          <div className="text-xs text-[#1E3A5F]/60 mb-2">${(balanceCents / 100).toFixed(2)} is still owed.</div>
+          <PaymentEntry
+            orderId={orderId}
+            defaultAmount={(balanceCents / 100).toFixed(2)}
+            buttonLabel="Save payment & mark picked up"
+            onSaved={async info => {
+              setAskBalance(false);
+              await applyStatus("picked_up");
+              if (!info.isToday && info.paymentId) {
+                await fetch(`/api/orders/${orderId}/payments`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ paymentId: info.paymentId, paidDate: info.paidDate })
+                });
+                router.refresh();
+              }
+            }}
+            onCancel={() => setAskBalance(false)}
           />
         </div>
       )}
