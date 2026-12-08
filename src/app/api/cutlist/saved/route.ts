@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { applyPlannedCosts } from "@/lib/plannedCost";
 
 export async function POST(req: NextRequest) {
   const supabase = createClient();
@@ -36,6 +38,11 @@ export async function POST(req: NextRequest) {
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Real orders in this plan: put the pickets they really need (and their cost) on the order now.
+  if (inv?.status === "pending" && Array.isArray(inv.items)) {
+    try { await applyPlannedCosts(createAdminClient(), inv.items, resultJson); } catch (err) { console.error("Planned picket cost failed:", err); }
   }
 
   return NextResponse.json({ ok: true, id: inserted?.id });

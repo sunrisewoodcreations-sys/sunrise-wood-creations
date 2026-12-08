@@ -120,3 +120,37 @@ export async function consumePicketsFifo(
   totalCostCents = Math.round(totalCostCents);
   return { ok: true, totalCostCents };
 }
+
+// What `quantities` pickets would cost, oldest pallet first, WITHOUT taking
+// them out of inventory. Each entry is costed after the ones before it, so a
+// list of lines adds up to what taking them all in order would cost. Returns
+// null when there aren't enough pickets logged to price them.
+export async function estimatePicketCosts(admin: ReturnType<typeof createAdminClient>, quantities: number[]): Promise<number[] | null> {
+  const { data: purchases, error } = await admin
+    .from("picket_purchases")
+    .select("remaining_quantity, total_cost_cents, quantity, cost_per_picket_cents")
+    .gt("remaining_quantity", 0)
+    .order("purchased_at", { ascending: true })
+    .order("created_at", { ascending: true });
+  if (error) return null;
+  const pallets = (purchases || []).map((p: any) => ({
+    left: p.remaining_quantity as number,
+    each: p.quantity > 0 ? p.total_cost_cents / p.quantity : p.cost_per_picket_cents
+  }));
+  const out: number[] = [];
+  let i = 0;
+  for (const q of quantities) {
+    let need = q;
+    let cents = 0;
+    while (need > 0) {
+      while (i < pallets.length && pallets[i].left <= 0) i++;
+      if (i >= pallets.length) return null;
+      const take = Math.min(pallets[i].left, need);
+      cents += take * pallets[i].each;
+      pallets[i].left -= take;
+      need -= take;
+    }
+    out.push(Math.round(cents));
+  }
+  return out;
+}
