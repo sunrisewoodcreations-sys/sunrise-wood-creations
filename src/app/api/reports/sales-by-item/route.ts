@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
   const { data: itemRows } = orderIds.length > 0
     ? await admin
         .from("order_items")
-        .select("order_id, title, quantity, unit_price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
+        .select("order_id, title, product_type, quantity, unit_price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
         .in("order_id", orderIds)
     : { data: [] as any[] };
 
@@ -226,7 +226,7 @@ export async function GET(req: NextRequest) {
   y -= 20;
 
   for (const row of rows) {
-    if (y < 360) break; // single-page cap, leaves room for the summary below
+    if (y < 380) break; // single-page cap, leaves room for the summary below
     page.drawText(row.name.slice(0, 38), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.revenue.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
@@ -245,18 +245,20 @@ export async function GET(req: NextRequest) {
   summaryRow("Total sales (what customers paid):", `$${grandRevenue.toFixed(2)}`, y); y -= 18;
   summaryRow("Sales tax (6% MI) you collected:", `-$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow("Sales before tax:", `$${salesBeforeTax.toFixed(2)}`, y); y -= 18;
-  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents]];
+  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents]];
   const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
   for (const [label, cents] of partLines) {
     if (cents > 0) { page.drawText(`   ${label}`, { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${(cents / 100).toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }
   }
   const otherCost = Math.max(0, grandCost - partsTotal);
-  if (otherCost > 0.004) { page.drawText("   Other materials / product costs", { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${otherCost.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }
+  if (otherCost > 0.004) { page.drawText("   Other product costs", { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${otherCost.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }
   summaryRow("Total costs:", `-$${grandCost.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow("What you actually made (profit):", `$${grandProfit.toFixed(2)}`, y, grandProfit >= 0 ? GREEN : EMBER); y -= 22;
   summaryRow("Sales tax owed (6% MI):", `$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow(`Michigan income tax (${michiganPercent}%):`, `$${michiganIncomeTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
-  summaryRow(`Federal income tax set-aside (${federalPercent}%):`, `$${federalIncomeTaxOwed.toFixed(2)}`, y, EMBER); y -= 32;
+  summaryRow(`Federal income tax set-aside (${federalPercent}%):`, `$${federalIncomeTaxOwed.toFixed(2)}`, y, EMBER); y -= 22;
+  const keepAfterTax = grandProfit - michiganIncomeTaxOwed - federalIncomeTaxOwed;
+  summaryRow("What you keep after sending in taxes:", `$${keepAfterTax.toFixed(2)}`, y, keepAfterTax >= 0 ? GREEN : EMBER); y -= 32;
 
   page.drawText(`Total items sold: ${grandQty}`, { x: 40, y, size: 9, font, color: GRAY }); y -= 24;
   page.drawText("Sales tax and Michigan income tax use real statutory rates. Federal income tax is a", { x: 40, y, size: 8, font, color: GRAY }); y -= 11;
