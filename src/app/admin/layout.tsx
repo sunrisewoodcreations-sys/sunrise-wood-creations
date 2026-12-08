@@ -120,8 +120,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/cutlist", label: "Cut List Generator" },
         { href: "/admin/material-planning", label: "Material Planning" },
         { href: "/admin/picket-planner", label: "Picket Planner" },
-        { href: "/admin/production-analytics", label: "Production Analytics" },
-        { href: "/admin/designs", label: "Designs" }
+        { href: "/admin/production-analytics", label: "Production Analytics" }
       ]
     },
     {
@@ -162,12 +161,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/invoice-settings", label: "Invoice Settings" },
         { href: "/admin/bag-sets", label: "Cornhole Bag Sets" },
         { href: "/admin/website-status", label: "Website Status" }
-      ]
-    },
-    {
-      label: "Tools",
-      links: [
-        ...(profile?.is_demo_account ? [] : [{ href: "/admin/demo-mode", label: "Demo / Test Mode" }])
       ]
     }
     // Empty categories (Tools, for a demo account) are filtered out below

@@ -131,6 +131,15 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
   const cornholeLines = (orderItems || []).filter((it: any) => it.product_type === "cornhole");
   const mainCornholeId = (cornholeLines.find((it: any) => !/^\s*(design fee|cornhole bags)/i.test(it.title || "")) || cornholeLines[0])?.id;
 
+  // Cornhole orders: cost to make comes from the parts-cost box (top, frame, bags, design fee).
+  const cornholeCostSrc: any = cornholeLines.length > 0
+    ? (cornholeLines.find((it: any) => it.id === mainCornholeId) || cornholeLines[0])
+    : (order.product_type === "cornhole" ? order : null);
+  const cornholeCostCents = cornholeCostSrc
+    ? (cornholeCostSrc.top_cost_cents || 0) + (cornholeCostSrc.frame_cost_cents || 0) + (cornholeCostSrc.bags_cost_cents || 0) + (cornholeCostSrc.design_cost_cents || 0)
+    : null;
+
+
   // Keep the earliest time each status was reached, in case a status
   // ever gets logged more than once.
   const { data: paymentRows } = await supabase
@@ -207,6 +216,13 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
           />
         ) : (
           null
+        )}
+
+        {cornholeCostCents != null && (
+          <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg bg-white px-4 py-3 text-sm text-[#1E3A5F]">
+            <span className="text-[#1E3A5F]/60">Cost to make:</span> <span className="font-semibold">${(cornholeCostCents / 100).toFixed(2)}</span>
+            <p className="text-xs text-[#1E3A5F]/50 mt-1">{cornholeCostCents > 0 ? "Adds up the top, frame, bags and design fee from the parts cost box above." : "Fill in the parts cost box above and save, and the cost shows here."}</p>
+          </div>
         )}
 
         {planterUsage && (
