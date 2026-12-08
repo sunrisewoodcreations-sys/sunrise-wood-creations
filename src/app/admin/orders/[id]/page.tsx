@@ -116,6 +116,10 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
     .eq("order_id", order.id)
     .order("created_at", { ascending: true });
 
+  // The one cornhole line that carries the order's cost box (top, frame, bags, design fee).
+  const cornholeLines = (orderItems || []).filter((it: any) => it.product_type === "cornhole");
+  const mainCornholeId = (cornholeLines.find((it: any) => !/^\s*(design fee|cornhole bags)/i.test(it.title || "")) || cornholeLines[0])?.id;
+
   // Keep the earliest time each status was reached, in case a status
   // ever gets logged more than once.
   const { data: paymentRows } = await supabase
@@ -164,7 +168,9 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
 
         {orderItems && orderItems.length > 0 ? (
           orderItems.map((it: any) => (
-            it.product_type === "cornhole" && /^\s*design fee/i.test(it.title || "") ? null :
+            // One cost box per order: only the main cornhole line gets it. Add-on lines
+            // (bags, design fee) never get a box of their own.
+            it.product_type === "cornhole" && it.id !== mainCornholeId ? null :
             it.product_type === "cornhole" ? (
               <CornholeCostsForm
                 key={it.id}
