@@ -173,9 +173,25 @@ export default async function ReportsPage() {
         </div>
       </div>
 
+      <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Sales by customer (detailed PDF)</h2>
+      <p className="text-sm text-[#1E3A5F]/60 mb-4">
+        Each customer's sales, cost and profit, with sales tax taken out of revenue.
+      </p>
+
+      <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
+        <div className="flex flex-wrap gap-2">
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=today" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Today</a>
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=this_week" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This week</a>
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=this_month" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This month</a>
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=this_quarter" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This quarter</a>
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=this_year" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This year</a>
+          <a href="/api/reports/sales-by-item?groupBy=customer&period=lifetime" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Lifetime</a>
+        </div>
+      </div>
+
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{quarterLabel}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Total sales" value={`$${quarterTotals.revenue.toFixed(2)}`} />
+        <SummaryBox label="Revenue (without sales tax)" value={`$${(quarterTotals.revenue / 1.06).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${quarterTotals.picketsUsed}`} />
         <SummaryBox label="Materials & parts cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
@@ -187,7 +203,7 @@ export default async function ReportsPage() {
 
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Year to date ({year})</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Total sales" value={`$${yearTotals.revenue.toFixed(2)}`} />
+        <SummaryBox label="Revenue (without sales tax)" value={`$${(yearTotals.revenue / 1.06).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${yearTotals.picketsUsed}`} />
         <SummaryBox label="Materials & parts cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />

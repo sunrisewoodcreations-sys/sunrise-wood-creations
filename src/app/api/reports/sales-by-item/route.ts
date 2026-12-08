@@ -87,6 +87,7 @@ export async function GET(req: NextRequest) {
   }
 
   const period = req.nextUrl.searchParams.get("period") || "this_month";
+  const byCustomer = req.nextUrl.searchParams.get("groupBy") === "customer";
   let range;
   try {
     range = getDateRange(period, new Date());
@@ -124,7 +125,7 @@ export async function GET(req: NextRequest) {
   const { data: ordersInRange, error: ordersError } = pickedUpOrderIds.length > 0
     ? await admin
         .from("orders")
-        .select("id, title, product_type, quantity, price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, created_at, products:product_id(name, cost_cents)")
+        .select("id, customer_id, title, product_type, quantity, price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, created_at, products:product_id(name, cost_cents)")
         .in("id", pickedUpOrderIds)
     : { data: [] as any[], error: null };
   if (ordersError) {
@@ -140,12 +141,25 @@ export async function GET(req: NextRequest) {
         .in("order_id", orderIds)
     : { data: [] as any[] };
 
+  // Customer names, when grouping by customer.
+  const customerOfOrder: Record<string, string> = {};
+  const nameOfCustomer: Record<string, string> = {};
+  if (byCustomer) {
+    (ordersInRange || []).forEach((o: any) => { customerOfOrder[o.id] = o.customer_id; });
+    const custIds = Array.from(new Set(Object.values(customerOfOrder).filter(Boolean)));
+    if (custIds.length > 0) {
+      const { data: custs } = await admin.from("profiles").select("id, full_name, email").in("id", custIds);
+      (custs || []).forEach((c: any) => { nameOfCustomer[c.id] = c.full_name || c.email || "Customer"; });
+    }
+  }
+  const groupKey = (orderId: string, itemName: string) => byCustomer ? (nameOfCustomer[customerOfOrder[orderId]] || "Unknown customer") : itemName;
+
   const orderIdsWithItems = new Set((itemRows || []).map((it: any) => it.order_id));
 
   const itemTotals: Record<string, { qty: number; revenueCents: number; costCents: number }> = {};
 
   (itemRows || []).forEach((it: any) => {
-    const key = it.products?.name || it.title || "Untitled";
+    const key = groupKey(it.order_id, it.products?.name || it.title || "Untitled");
     if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
     itemTotals[key].qty += it.quantity || 1;
     itemTotals[key].revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
@@ -159,7 +173,7 @@ export async function GET(req: NextRequest) {
 
   (ordersInRange || []).forEach((o: any) => {
     if (orderIdsWithItems.has(o.id)) return;
-    const key = o.products?.name || o.title || "Untitled";
+    const key = groupKey(o.id, o.products?.name || o.title || "Untitled");
     if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
     itemTotals[key].qty += o.quantity || 1;
     itemTotals[key].revenueCents += o.price_cents || 0;
@@ -176,6 +190,7 @@ export async function GET(req: NextRequest) {
       name,
       qty: v.qty,
       revenue: v.revenueCents / 100,
+      net: v.revenueCents / (1 + SALES_TAX_RATE) / 100,
       cost: v.costCents / 100,
       profit: (v.revenueCents / (1 + SALES_TAX_RATE) - v.costCents) / 100
     }))
@@ -208,7 +223,7 @@ export async function GET(req: NextRequest) {
 
   page.drawRectangle({ x: 0, y: height - 90, width, height: 90, color: NAVY });
   page.drawText("Sunrise Wood Creations LLC", { x: 40, y: height - 45, size: 20, font: bold, color: WHITE });
-  page.drawText("Sales by item report", { x: 40, y: height - 68, size: 12, font, color: WHITE });
+  page.drawText(byCustomer ? "Sales by customer report" : "Sales by item report", { x: 40, y: height - 68, size: 12, font, color: WHITE });
 
   let y = height - 120;
   page.drawText(`Period: ${range.label}`, { x: 40, y, size: 12, font: bold, color: NAVY });
@@ -216,9 +231,9 @@ export async function GET(req: NextRequest) {
 
   const col = { name: 40, qty: 280, revenue: 340, cost: 420, profit: 500 };
   page.drawLine({ start: { x: 40, y: y + 14 }, end: { x: width - 40, y: y + 14 }, thickness: 1, color: LIGHT_LINE });
-  page.drawText("Item", { x: col.name, y, size: 9, font: bold, color: NAVY });
+  page.drawText(byCustomer ? "Customer" : "Item", { x: col.name, y, size: 9, font: bold, color: NAVY });
   page.drawText("Qty", { x: col.qty, y, size: 9, font: bold, color: NAVY });
-  page.drawText("Revenue", { x: col.revenue, y, size: 9, font: bold, color: NAVY });
+  page.drawText("Revenue (no tax)", { x: col.revenue, y, size: 9, font: bold, color: NAVY });
   page.drawText("Cost", { x: col.cost, y, size: 9, font: bold, color: NAVY });
   page.drawText("Profit", { x: col.profit, y, size: 9, font: bold, color: NAVY });
   y -= 10;
@@ -229,7 +244,7 @@ export async function GET(req: NextRequest) {
     if (y < 380) break; // single-page cap, leaves room for the summary below
     page.drawText(row.name.slice(0, 38), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
-    page.drawText(`$${row.revenue.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
+    page.drawText(`$${row.net.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.cost.toFixed(2)}`, { x: col.cost, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.profit.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: row.profit >= 0 ? GREEN : EMBER });
     y -= 16;
@@ -242,9 +257,9 @@ export async function GET(req: NextRequest) {
     page.drawText(label, { x: 40, y: yy, size: 10, font: bold, color: NAVY });
     page.drawText(value, { x: col.profit, y: yy, size: 10, font: bold, color: color || NAVY });
   }
-  summaryRow("Total sales (what customers paid):", `$${grandRevenue.toFixed(2)}`, y); y -= 18;
-  summaryRow("Sales tax (6% MI) you collected:", `-$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
-  summaryRow("Sales before tax:", `$${salesBeforeTax.toFixed(2)}`, y); y -= 18;
+  summaryRow("Customers paid (includes sales tax):", `$${grandRevenue.toFixed(2)}`, y); y -= 18;
+  summaryRow("Sales tax (6% MI) - goes to the state:", `-$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
+  summaryRow("Revenue (without sales tax):", `$${salesBeforeTax.toFixed(2)}`, y); y -= 18;
   const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents]];
   const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
   for (const [label, cents] of partLines) {
@@ -260,7 +275,7 @@ export async function GET(req: NextRequest) {
   const keepAfterTax = grandProfit - michiganIncomeTaxOwed - federalIncomeTaxOwed;
   summaryRow("What you keep after sending in taxes:", `$${keepAfterTax.toFixed(2)}`, y, keepAfterTax >= 0 ? GREEN : EMBER); y -= 32;
 
-  page.drawText(`Total items sold: ${grandQty}`, { x: 40, y, size: 9, font, color: GRAY }); y -= 24;
+  page.drawText(`Total items sold: ${grandQty}${byCustomer ? ` · Customers: ${rows.length}` : ""}`, { x: 40, y, size: 9, font, color: GRAY }); y -= 24;
   page.drawText("Sales tax and Michigan income tax use real statutory rates. Federal income tax is a", { x: 40, y, size: 8, font, color: GRAY }); y -= 11;
   page.drawText("planning estimate you control in Report Settings. Cost only reflects items with a cost", { x: 40, y, size: 8, font, color: GRAY }); y -= 11;
   page.drawText("entered in Products, or picket usage logged on planter orders. Confirm exact amounts with your tax preparer.", { x: 40, y, size: 8, font, color: GRAY });
@@ -275,7 +290,7 @@ export async function GET(req: NextRequest) {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="sales-by-item-${period}.pdf"`
+      "Content-Disposition": `attachment; filename="sales-by-${byCustomer ? "customer" : "item"}-${period}.pdf"`
     }
   });
 }
