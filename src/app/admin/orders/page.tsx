@@ -429,6 +429,15 @@ export default async function AdminOrdersPage({
 
       <div className="bg-white border border-[#1E3A5F]/10 rounded-xl p-5 mb-6">
         <div className="text-xs text-[#1E3A5F]/50 uppercase tracking-wide mb-3">Download invoices in bulk (paid orders only)</div>
+        <div className="text-[11px] text-[#1E3A5F]/50 mb-1.5">One PDF with every invoice</div>
+        <div className="flex flex-wrap gap-2">
+          <a href="/api/invoices/bulk?period=this_month&format=pdf" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This month</a>
+          <a href="/api/invoices/bulk?period=this_quarter&format=pdf" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This quarter</a>
+          <a href="/api/invoices/bulk?period=last_quarter&format=pdf" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Last quarter</a>
+          <a href="/api/invoices/bulk?period=this_year&format=pdf" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This year</a>
+          <a href="/api/invoices/bulk?period=last_year&format=pdf" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Last year</a>
+        </div>
+        <div className="text-[11px] text-[#1E3A5F]/50 mt-3 mb-1.5">Separate files in a zip</div>
         <div className="flex flex-wrap gap-2">
           <a href="/api/invoices/bulk?period=this_month" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This month</a>
           <a href="/api/invoices/bulk?period=this_quarter" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">This quarter</a>
