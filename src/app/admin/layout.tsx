@@ -111,12 +111,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       label: "Production Tools",
       links: [
         { href: "/admin/queue", label: "Production Queue" },
-        { href: "/admin/manufacturing-queue", label: "Manufacturing Queue" },
-        { href: "/admin/shop-floor", label: "Shop Floor Mode" },
         { href: "/admin/schedule", label: "Production Schedule" },
-        { href: "/admin/production-capacity", label: "Production Capacity" },
         { href: "/admin/cutlist", label: "Cut List Generator" },
-        { href: "/admin/material-planning", label: "Material Planning" },
         { href: "/admin/picket-planner", label: "Picket Planner" },
         { href: "/admin/production-analytics", label: "Production Analytics" }
       ]
