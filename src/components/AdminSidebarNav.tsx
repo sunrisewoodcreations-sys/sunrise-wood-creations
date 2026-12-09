@@ -30,7 +30,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
   });
 
   return (
-    <nav className="flex flex-col gap-1 text-sm">
+    <nav className="flex flex-col text-[13px]">
       {categories.map(category => {
         const isOpen = openCategory === category.label;
         const hasActive = category.links.some(l => pathname?.startsWith(l.href));
@@ -39,11 +39,11 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
             <button
               onClick={() => setOpenCategory(isOpen ? null : category.label)}
               aria-expanded={isOpen}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-left font-semibold transition-colors ${
+              className={`w-full flex items-center justify-between px-3 py-1 rounded-md text-left font-semibold transition-colors ${
                 hasActive ? "text-white" : "text-white/70"
               } hover:bg-white/10 hover:text-white`}
             >
-              <span className="flex items-center gap-2.5">
+              <span className="flex items-center gap-2">
                 <NavIcon name={category.label} className={hasActive ? "text-white" : "text-white/50"} />
                 {category.label}
               </span>
@@ -56,14 +56,14 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
               </svg>
             </button>
             {isOpen && (
-              <div className="flex flex-col gap-0.5 pl-3 mt-0.5 mb-1 ml-3 border-l border-white/10">
+              <div className="flex flex-col pl-3 mb-1 ml-3 border-l border-white/10">
                 {category.links.map(link => {
                   const active = pathname?.startsWith(link.href);
                   return (
                     <Link
                       key={link.href}
                       href={link.href}
-                      className={`px-3 py-1.5 rounded-md flex items-center transition-colors ${
+                      className={`px-3 py-1 rounded-md flex items-center transition-colors ${
                         active ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
                       }`}
                     >

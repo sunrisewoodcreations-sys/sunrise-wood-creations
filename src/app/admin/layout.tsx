@@ -168,18 +168,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen md:flex bg-white">
       <AdminMobileNav dashboardLink={dashboardLink} quickLinks={quickLinks} categories={categories} firstName={firstName} onSignOut={signOut} />
 
-      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 p-6 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
+      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 px-4 py-3 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
         <Link href="/" className="block">
           <Image
             src="/logo-header.png"
             alt="Sunrise Wood Creations"
             width={600}
             height={519}
-            className="h-24 w-auto mb-4"
+            className="h-14 w-auto mb-2"
           />
         </Link>
-        <div className="text-white font-display text-base mb-8 break-words leading-snug">Hello, {firstName}</div>
-        <Link href={dashboardLink.href} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-white/10 text-white hover:text-white font-semibold">
+        <div className="text-white font-display text-sm mb-3 break-words leading-snug">Hello, {firstName}</div>
+        <Link href={dashboardLink.href} className="flex items-center gap-2.5 px-3 py-1.5 rounded-md hover:bg-white/10 text-white hover:text-white font-semibold text-sm">
           <NavIcon name={dashboardLink.label} />
           {dashboardLink.label}
         </Link>
@@ -187,12 +187,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             entries in the categories below (Orders/Business,
             Customers/Business, Production/Production Tools, Calendar/Business) —
             not a separate or duplicate page, just a shortcut to it. */}
-        <div className="flex flex-col gap-0.5 mb-3 pb-3 border-b border-white/10">
+        <div className="flex flex-col mb-2 pb-2 border-b border-white/10">
           {quickLinks.map(link => (
             <Link
               key={link.href}
               href={link.href}
-              className="flex items-center gap-2.5 px-3 py-1.5 rounded-md hover:bg-white/10 text-white/80 hover:text-white text-sm"
+              className="flex items-center gap-2.5 px-3 py-1 rounded-md hover:bg-white/10 text-white/80 hover:text-white text-[13px]"
             >
               <NavIcon name={link.label} />
               {link.label}
@@ -205,7 +205,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ))}
         </div>
         <AdminSidebarNav categories={categories} />
-        <form action={signOut} className="mt-6">
+        <form action={signOut} className="mt-3">
           <button className="text-xs text-white/50 hover:text-white">Log out</button>
         </form>
       </div>
