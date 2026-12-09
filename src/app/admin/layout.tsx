@@ -168,7 +168,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen md:flex bg-white">
       <AdminMobileNav dashboardLink={dashboardLink} quickLinks={quickLinks} categories={categories} firstName={firstName} onSignOut={signOut} />
 
-      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 p-6 flex-shrink-0">
+      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 p-6 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
         <Link href="/" className="block">
           <Image
             src="/logo-header.png"
