@@ -41,12 +41,13 @@ export default function AdminMobileNav({
   });
 
   return (
-    <div className="md:hidden sticky top-0 z-40">
+    <div className="md:hidden">
+      <div className="h-11" aria-hidden="true" />
       {/* Top bar — always visible on mobile, sits above the page content.
           Kept deliberately compact (reduced padding/icon/text size vs the
           original) for one-handed use, since this bar is visible on every
           single screen and eats into usable space otherwise. */}
-      <div className="flex items-center justify-between bg-[#1E3A5F] text-white px-4 h-11">
+      <div className="fixed top-0 inset-x-0 z-40 flex items-center justify-between bg-[#1E3A5F] text-white px-4 h-11">
         <div className="flex items-center gap-3 min-w-0">
           <Link href="/" className="flex-shrink-0 inline-flex items-center text-xs font-semibold text-white bg-white/10 rounded-md px-2.5 py-1.5">
             ← Main page
