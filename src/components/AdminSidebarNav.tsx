@@ -30,7 +30,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
   });
 
   return (
-    <nav className="flex flex-col gap-1 text-sm">
+    <nav className="flex flex-col text-sm">
       {categories.map(category => {
         const isOpen = openCategory === category.label;
         const hasActive = category.links.some(l => pathname?.startsWith(l.href));
@@ -43,7 +43,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
                 hasActive ? "text-white" : "text-white/70"
               } hover:bg-white/10 hover:text-white`}
             >
-              <span className="flex items-center gap-2.5">
+              <span className="flex items-center gap-2">
                 <NavIcon name={category.label} className={hasActive ? "text-white" : "text-white/50"} />
                 {category.label}
               </span>
@@ -56,7 +56,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
               </svg>
             </button>
             {isOpen && (
-              <div className="flex flex-col gap-0.5 pl-3 mt-0.5 mb-1 ml-3 border-l border-white/10">
+              <div className="flex flex-col pl-3 mb-1 ml-3 border-l border-white/10">
                 {category.links.map(link => {
                   const active = pathname?.startsWith(link.href);
                   return (
