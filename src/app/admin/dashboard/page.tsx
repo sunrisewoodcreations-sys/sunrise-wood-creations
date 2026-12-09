@@ -5,7 +5,6 @@ import { productLabel, statusLabel, statusColor, ProductType } from "@/lib/statu
 import SendInvoiceButton from "@/components/SendInvoiceButton";
 import SendStatusEmailButton from "@/components/SendStatusEmailButton";
 import { formatCalendarDate } from "@/lib/dateDisplay";
-import { getMaterialRequirements } from "@/lib/materialPlanning";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildPicketPlan, cedarBoardsNeeded } from "@/lib/picketPlan";
 import { estimatePicketCosts } from "@/lib/pickets";
@@ -265,7 +264,6 @@ export default async function DashboardPage() {
     { data: unrespondedQuoteRequests },
     { data: products },
     { data: quotes },
-    materialsNeeded,
     { data: pickupAppointmentsThisWeek }
   ] = await Promise.all([
     supabase.from("orders").select("*, profiles:customer_id(full_name)").eq("is_demo", isDemoAccount).order("created_at", { ascending: false }),
@@ -283,7 +281,6 @@ export default async function DashboardPage() {
     // reusing Material Planning's own function rather than a second
     // shortage calculation — if it ever needs a smarter definition of
     // "active," that only has to change in one place.
-    getMaterialRequirements(todayStr, addDaysToDateStr(todayStr, 60), "Active orders"),
     // Safe even before the pickup scheduling migration has been run —
     // Supabase returns a null-data error rather than throwing, so this
     // never crashes the Dashboard if that table doesn't exist yet.
@@ -623,23 +620,9 @@ export default async function DashboardPage() {
 
       {/* ============================================================
           3. PRODUCTION — materials readiness, the status-mix breakdown
-          (both already computed exactly as before, just relocated
-          here), and a direct link to the Production Queue. ============ */}
+          , and a direct link to the Production Queue. ============ */}
       <h2 className="font-display text-lg text-[#1E3A5F] mb-3">Production</h2>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-        <Link href="/admin/material-planning" className={`bg-white border-2 rounded-xl shadow-sm p-4 hover:opacity-90 transition-opacity ${materialsNeeded.requirements.some(r => (r.shortQuantity ?? 0) > 0) ? "border-ember/40" : "border-sage/30"}`}>
-          <div className="text-xs font-semibold text-[#1E3A5F]/50 uppercase tracking-wide mb-1">Materials Needed</div>
-          {materialsNeeded.requirements.filter(r => (r.shortQuantity ?? 0) > 0).length === 0 ? (
-            <div className="text-sm font-semibold text-sage">Enough on hand for all active orders</div>
-          ) : (
-            <div className="space-y-1">
-              {materialsNeeded.requirements.filter(r => (r.shortQuantity ?? 0) > 0).slice(0, 3).map((r: any) => (
-                <div key={r.materialType} className="text-sm font-semibold text-ember">Need {r.shortQuantity} more {r.materialType}</div>
-              ))}
-            </div>
-          )}
-        </Link>
-
         <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-sm text-[#1E3A5F]/70">
             <span>{buildTodayOrders.length} to build today</span>
