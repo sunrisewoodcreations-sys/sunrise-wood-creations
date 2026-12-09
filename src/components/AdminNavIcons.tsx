@@ -60,6 +60,22 @@ const PATHS: Record<string, JSX.Element> = {
       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
     </>
   ),
+  Products: (
+    <>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8z" />
+      <path d="M3 8l9 5 9-5" />
+      <line x1="12" y1="13" x2="12" y2="21" />
+    </>
+  ),
+  "Cut List Generator": (
+    <>
+      <circle cx="6" cy="6" r="3" />
+      <circle cx="6" cy="18" r="3" />
+      <line x1="20" y1="4" x2="8.1" y2="15.9" />
+      <line x1="14.5" y1="14.5" x2="20" y2="20" />
+      <line x1="8.1" y1="8.1" x2="12" y2="12" />
+    </>
+  ),
   "Inventory & Products": (
     <>
       <rect x="3" y="3" width="18" height="18" rx="2" />
