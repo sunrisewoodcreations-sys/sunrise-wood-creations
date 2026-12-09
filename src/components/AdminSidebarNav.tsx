@@ -30,7 +30,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
   });
 
   return (
-    <nav className="flex flex-col text-[13px]">
+    <nav className="flex flex-col text-sm">
       {categories.map(category => {
         const isOpen = openCategory === category.label;
         const hasActive = category.links.some(l => pathname?.startsWith(l.href));
@@ -39,7 +39,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
             <button
               onClick={() => setOpenCategory(isOpen ? null : category.label)}
               aria-expanded={isOpen}
-              className={`w-full flex items-center justify-between px-3 py-1 rounded-md text-left font-semibold transition-colors ${
+              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-md text-left font-semibold transition-colors ${
                 hasActive ? "text-white" : "text-white/70"
               } hover:bg-white/10 hover:text-white`}
             >
@@ -63,7 +63,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
                     <Link
                       key={link.href}
                       href={link.href}
-                      className={`px-3 py-1 rounded-md flex items-center transition-colors ${
+                      className={`px-3 py-1.5 rounded-md flex items-center transition-colors ${
                         active ? "bg-white/10 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
                       }`}
                     >

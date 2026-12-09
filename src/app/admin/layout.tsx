@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import AdminMobileNav from "@/components/AdminMobileNav";
@@ -168,17 +167,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen md:flex bg-white">
       <AdminMobileNav dashboardLink={dashboardLink} quickLinks={quickLinks} categories={categories} firstName={firstName} onSignOut={signOut} />
 
-      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 px-4 py-3 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
-        <Link href="/" className="block">
-          <Image
-            src="/logo-header.png"
-            alt="Sunrise Wood Creations"
-            width={600}
-            height={519}
-            className="h-14 w-auto mb-2"
-          />
-        </Link>
-        <div className="text-white font-display text-sm mb-3 break-words leading-snug">Hello, {firstName}</div>
+      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 px-4 py-4 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
+        <div className="text-white font-display text-base mb-3 break-words leading-snug">Hello, {firstName}</div>
         <Link href={dashboardLink.href} className="flex items-center gap-2.5 px-3 py-1.5 rounded-md hover:bg-white/10 text-white hover:text-white font-semibold text-sm">
           <NavIcon name={dashboardLink.label} />
           {dashboardLink.label}
@@ -192,7 +182,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link
               key={link.href}
               href={link.href}
-              className="flex items-center gap-2.5 px-3 py-1 rounded-md hover:bg-white/10 text-white/80 hover:text-white text-[13px]"
+              className="flex items-center gap-2.5 px-3 py-1.5 rounded-md hover:bg-white/10 text-white/80 hover:text-white text-sm"
             >
               <NavIcon name={link.label} />
               {link.label}
