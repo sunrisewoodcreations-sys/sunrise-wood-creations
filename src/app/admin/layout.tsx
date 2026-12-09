@@ -91,10 +91,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: "/admin/orders", label: "Orders" },
     { href: "/admin/customers", label: "Customers" },
     { href: "/admin/queue", label: "Production" },
-    { href: "/admin/calendar", label: "Calendar" },
-    { href: "/admin/pickup-appointments", label: "Pickups & Deliveries", badge: badges.pickupsToday },
     { href: "/admin/cutlist", label: "Cut List Generator" },
+    { href: "/admin/calendar", label: "Calendar" },
     { href: "/admin/products", label: "Products" },
+    { href: "/admin/pickup-appointments", label: "Pickups & Deliveries", badge: badges.pickupsToday },
     { href: "/admin/reports", label: "Reports" }
   ];
 
