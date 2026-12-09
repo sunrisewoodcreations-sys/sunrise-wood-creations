@@ -39,7 +39,7 @@ export default function AdminSidebarNav({ categories }: { categories: NavCategor
             <button
               onClick={() => setOpenCategory(isOpen ? null : category.label)}
               aria-expanded={isOpen}
-              className={`w-full flex items-center justify-between px-3 py-1.5 rounded-md text-left font-semibold transition-colors ${
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-left font-semibold transition-colors ${
                 hasActive ? "text-white" : "text-white/70"
               } hover:bg-white/10 hover:text-white`}
             >
