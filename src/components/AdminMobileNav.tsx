@@ -83,11 +83,11 @@ export default function AdminMobileNav({
       {/* Slide-down panel — large, touch-friendly rows, closes on tap */}
       {open && (
         <div className="fixed inset-0 top-[44px] bg-[#1E3A5F] z-30 overflow-y-auto">
-          <nav className="flex flex-col px-2 py-2">
+          <nav className="flex flex-col px-2 py-1">
             <Link
               href={dashboardLink.href}
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-4 rounded-lg text-white active:bg-white/10 text-base font-semibold"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-white active:bg-white/10 text-sm font-semibold"
             >
               <NavIcon name={dashboardLink.label} />
               {dashboardLink.label}
@@ -101,7 +101,7 @@ export default function AdminMobileNav({
                 key={link.href}
                 href={link.href}
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-3.5 rounded-lg text-white/90 active:bg-white/10 text-sm font-medium"
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-white/90 active:bg-white/10 text-sm font-medium"
               >
                 <NavIcon name={link.label} />
                 {link.label}
@@ -118,7 +118,7 @@ export default function AdminMobileNav({
                   <button
                     onClick={() => setOpenCategory(isOpen ? null : category.label)}
                     aria-expanded={isOpen}
-                    className="w-full flex items-center justify-between px-3 py-4 rounded-lg text-white/85 active:bg-white/10 text-base border-b border-white/5"
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-white/85 active:bg-white/10 text-sm border-b border-white/5"
                   >
                     <span className="flex items-center gap-2.5">
                       <NavIcon name={category.label} />
@@ -139,7 +139,7 @@ export default function AdminMobileNav({
                           key={link.href}
                           href={link.href}
                           onClick={() => setOpen(false)}
-                          className="flex items-center px-3 py-3 rounded-lg text-white/75 active:bg-white/10 text-sm border-b border-white/5 last:border-0"
+                          className="flex items-center px-3 py-2 rounded-lg text-white/75 active:bg-white/10 text-sm border-b border-white/5 last:border-0"
                         >
                           {link.label}
                           <Badge count={link.badge || 0} />
@@ -153,7 +153,7 @@ export default function AdminMobileNav({
 
             <button
               onClick={() => { setOpen(false); onSignOut(); }}
-              className="flex items-center px-3 py-4 mt-2 text-white/50 text-sm"
+              className="flex items-center px-3 py-2 mt-1 text-white/50 text-sm"
             >
               Log out
             </button>
