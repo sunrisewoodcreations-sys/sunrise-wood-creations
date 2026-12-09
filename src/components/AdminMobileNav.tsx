@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import NavIcon from "@/components/AdminNavIcons";
 
 type NavLink = { href: string; label: string; badge?: number };
@@ -42,21 +41,15 @@ export default function AdminMobileNav({
   });
 
   return (
-    <div className="md:hidden">
+    <div className="md:hidden sticky top-0 z-40">
       {/* Top bar — always visible on mobile, sits above the page content.
           Kept deliberately compact (reduced padding/icon/text size vs the
           original) for one-handed use, since this bar is visible on every
           single screen and eats into usable space otherwise. */}
-      <div className="flex items-center justify-between bg-[#1E3A5F] text-white px-4 py-2 sticky top-0 z-40">
-        <div className="flex items-center gap-2 min-w-0">
-          <Link href="/" className="flex-shrink-0">
-            <Image
-              src="/logo-header.png"
-              alt="Sunrise Wood Creations"
-              width={600}
-              height={519}
-              className="h-9 w-auto"
-            />
+      <div className="flex items-center justify-between bg-[#1E3A5F] text-white px-4 h-11">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/" className="flex-shrink-0 inline-flex items-center text-xs font-semibold text-white bg-white/10 rounded-md px-2.5 py-1.5">
+            ← Main page
           </Link>
           <span className="font-display text-sm truncate">Hello, {firstName}</span>
         </div>
