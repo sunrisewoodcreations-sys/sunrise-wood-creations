@@ -129,6 +129,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     {
       label: "Website Content",
       links: [
+        { href: "/admin/header-color", label: "Header Color" },
         { href: "/admin/homepage-carousel", label: "Homepage Carousel" },
         { href: "/admin/product-images", label: "Product Photos" },
         { href: "/admin/gallery", label: "Our Work Gallery" },
