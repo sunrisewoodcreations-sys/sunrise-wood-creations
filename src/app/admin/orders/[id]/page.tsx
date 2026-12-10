@@ -239,30 +239,51 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
           </div>
         )}
 
-        {orderItems && orderItems.length > 1 && (
-          <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg overflow-x-auto overflow-y-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
-                  <th className="text-left px-3 py-2">Item</th>
-                  <th className="text-left px-3 py-2">Size / details</th>
-                  <th className="text-right px-3 py-2">Qty</th>
-                  <th className="text-right px-3 py-2">Price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orderItems.map((it: any) => (
-                  <tr key={it.id} className="border-t border-[#1E3A5F]/10">
-                    <td className="px-3 py-2 text-[#1E3A5F]/70">{it.title}</td>
-                    <td className="px-3 py-2 text-[#1E3A5F]/70">{it.size_details || "—"}</td>
-                    <td className="px-3 py-2 text-right text-[#1E3A5F]/70">{it.quantity}</td>
-                    <td className="px-3 py-2 text-right text-[#1E3A5F]/70">${((it.unit_price_cents * it.quantity) / 100).toFixed(2)}</td>
+        {(() => {
+          // What the order consists of: every line, always (even single-item orders).
+          const rows: { id: string; title: string; details: string | null; qty: number; cents: number }[] =
+            orderItems && orderItems.length > 0
+              ? orderItems.map((it: any) => ({ id: it.id, title: it.title, details: it.size_details || null, qty: it.quantity || 1, cents: (it.unit_price_cents || 0) * (it.quantity || 1) }))
+              : [{ id: "order", title: order.title, details: order.size_details || null, qty: (order as any).quantity || 1, cents: order.price_cents || 0 }];
+          const itemsTotal = rows.reduce((a, r) => a + r.cents, 0);
+          const other = (order.price_cents || 0) - itemsTotal;
+          return (
+            <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg overflow-x-auto overflow-y-hidden">
+              <div className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide px-3 py-2">What's in this order</div>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-[#1E3A5F]/60 text-xs">
+                    <th className="text-left px-3 py-2 font-medium">Item</th>
+                    <th className="text-right px-3 py-2 font-medium">Qty</th>
+                    <th className="text-right px-3 py-2 font-medium">Price</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                </thead>
+                <tbody>
+                  {rows.map(r => (
+                    <tr key={r.id} className="border-t border-[#1E3A5F]/10 align-top">
+                      <td className="px-3 py-2 text-[#1E3A5F]">
+                        {r.title}
+                        {r.details && <div className="text-xs text-[#1E3A5F]/60">{r.details}</div>}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[#1E3A5F]/70">{r.qty}</td>
+                      <td className="px-3 py-2 text-right text-[#1E3A5F]/70">${(r.cents / 100).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                  {Math.abs(other) >= 1 && (
+                    <tr className="border-t border-[#1E3A5F]/10">
+                      <td className="px-3 py-2 text-[#1E3A5F]/60" colSpan={2}>{other > 0 ? "Tax, delivery & other" : "Discounts & other"}</td>
+                      <td className="px-3 py-2 text-right text-[#1E3A5F]/70">{other < 0 ? "-" : ""}${(Math.abs(other) / 100).toFixed(2)}</td>
+                    </tr>
+                  )}
+                  <tr className="border-t border-[#1E3A5F]/20 font-semibold text-[#1E3A5F]">
+                    <td className="px-3 py-2" colSpan={2}>Total</td>
+                    <td className="px-3 py-2 text-right">${((order.price_cents || 0) / 100).toFixed(2)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
 
         <AmountPaidForm
           orderId={order.id}
