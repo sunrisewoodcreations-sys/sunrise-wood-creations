@@ -43,7 +43,7 @@ export default async function SiteHeader() {
     .filter(p => p.enabled);
 
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between px-6 md:px-10 py-2 border-b border-walnut/10 bg-cream shadow-sm">
+    <header className="sticky top-0 z-40 flex items-center justify-between px-6 md:px-10 py-2 border-b-4 border-amber bg-[#1E3A5F] shadow-md">
       <Link href="/" className="flex-shrink-0">
         <Image
           src="/logo-header.png"
@@ -60,10 +60,10 @@ export default async function SiteHeader() {
           tablet widths now use the mobile menu instead of a cramped
           inline row. */}
       <nav className="hidden lg:flex items-center gap-5 text-sm font-medium">
-        <Link href="/" className="text-walnut/80 hover:text-walnut">Home</Link>
+        <Link href="/" className="text-white/90 hover:text-white">Home</Link>
         <ProductsDropdown products={visibleProducts.map(p => ({ slug: p.slug, name: p.name }))} />
         {SECONDARY_LINKS.map(link => (
-          <Link key={link.href} href={link.href} className="text-walnut/80 hover:text-walnut">
+          <Link key={link.href} href={link.href} className="text-white/90 hover:text-white">
             {link.label}
           </Link>
         ))}
@@ -87,7 +87,7 @@ export default async function SiteHeader() {
         {role ? (
           <AccountMenu role={role} name={fullName} />
         ) : (
-          <Link href="/login" className="bg-accent text-white sm:bg-transparent sm:text-walnut sm:border sm:border-walnut/30 sm:hover:bg-walnut/5 px-4 py-2 rounded-md text-sm font-semibold transition-colors">
+          <Link href="/login" className="bg-accent text-white sm:bg-transparent sm:text-white sm:border sm:border-white/40 sm:hover:bg-white/10 px-4 py-2 rounded-md text-sm font-semibold transition-colors">
             Login
           </Link>
         )}
