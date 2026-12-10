@@ -150,7 +150,9 @@ async function buildFinancialReportPdf(opts: {
 
   let y = height - 120;
   page.drawText(`Period: ${opts.periodLabel}`, { x: 40, y, size: 12, font: bold, color: NAVY });
-  y -= 30;
+  y -= 16;
+  page.drawText(`Generated: ${new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date())} ET`, { x: 40, y, size: 9, font, color: GRAY });
+  y -= 24;
 
   const col = { name: 40, qty: 300, revenue: 380, cost: 450, profit: 520 };
   page.drawLine({ start: { x: 40, y: y + 14 }, end: { x: width - 40, y: y + 14 }, thickness: 1, color: LIGHT_LINE });
