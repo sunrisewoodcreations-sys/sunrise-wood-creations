@@ -5,14 +5,14 @@ import { useRouter } from "next/navigation";
 import { DEFAULT_HEADER_COLOR, headerTextColor } from "@/lib/headerColor";
 
 const PRESETS = [
-  { name: "Navy", hex: "#1E3A5F" },
-  { name: "Forest green", hex: "#2F5D3A" },
-  { name: "Burgundy", hex: "#7A2E2E" },
+  { name: "Deep navy", hex: "#1B2A3F" },
+  { name: "Forest green", hex: "#2A4A33" },
+  { name: "Burgundy", hex: "#5E2A2A" },
   { name: "Charcoal", hex: "#2E2E33" },
-  { name: "Gold", hex: "#E8A33D" },
-  { name: "Cream", hex: "#FAF6EE" },
+  { name: "Muted gold", hex: "#A8864A" },
+  { name: "Sand", hex: "#D9CFBE" },
   { name: "Walnut", hex: "#5A3E2B" },
-  { name: "Teal", hex: "#1F6F78" }
+  { name: "Teal", hex: "#235A61" }
 ];
 
 export default function HeaderColorForm({ initialColor }: { initialColor: string }) {
@@ -38,7 +38,7 @@ export default function HeaderColorForm({ initialColor }: { initialColor: string
   return (
     <div className="max-w-xl">
       <div className="rounded-lg overflow-hidden border border-[#1E3A5F]/15 mb-5">
-        <div className="flex items-center justify-between px-4 py-3 border-b-4 border-amber" style={{ backgroundColor: color, color: fg }}>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-black/20" style={{ backgroundColor: color, color: fg }}>
           <span className="font-display text-base">Sunrise Wood Creations</span>
           <span className="text-sm opacity-90">Home · Products · Gallery · Contact</span>
         </div>
@@ -70,7 +70,7 @@ export default function HeaderColorForm({ initialColor }: { initialColor: string
           {saving ? "Saving…" : "Save"}
         </button>
         <button onClick={() => { setColor(DEFAULT_HEADER_COLOR); save(DEFAULT_HEADER_COLOR); }} disabled={saving} className="text-sm text-[#1E3A5F]/70 px-3 py-2">
-          Reset to navy
+          Reset to deep navy
         </button>
         {message && <span className="text-sm text-[#1E3A5F]/70">{message}</span>}
       </div>

@@ -1,4 +1,4 @@
-export const DEFAULT_HEADER_COLOR = "#1E3A5F";
+export const DEFAULT_HEADER_COLOR = "#1B2A3F";
 
 export function normalizeHeaderColor(value: unknown): string {
   return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim().toUpperCase() : DEFAULT_HEADER_COLOR;

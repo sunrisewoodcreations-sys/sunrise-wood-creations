@@ -48,7 +48,7 @@ export default async function SiteHeader() {
     .filter(p => p.enabled);
 
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between px-6 md:px-10 py-2 border-b-4 border-amber shadow-md" style={{ backgroundColor: headerBg, ["--hdr-fg" as any]: headerFg }}>
+    <header className="sticky top-0 z-40 flex items-center justify-between px-6 md:px-10 py-2 border-b border-black/20 shadow-sm" style={{ backgroundColor: headerBg, ["--hdr-fg" as any]: headerFg }}>
       <Link href="/" className="flex-shrink-0">
         <Image
           src="/logo-header.png"
