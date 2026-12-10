@@ -28,7 +28,7 @@ export default function ProductsDropdown({ products }: { products: ProductLink[]
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-haspopup="true"
-        className="flex items-center gap-1 text-white/90 hover:text-white"
+        className="flex items-center gap-1 text-[color:var(--hdr-fg)] opacity-90 hover:opacity-100"
       >
         Products
         <svg

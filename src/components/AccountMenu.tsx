@@ -64,7 +64,7 @@ export default function AccountMenu({ role, name }: { role: "admin" | "customer"
           </svg>
         </span>
         {name && (
-          <span className="hidden sm:inline text-sm font-medium text-white">{name}</span>
+          <span className="hidden sm:inline text-sm font-medium text-[color:var(--hdr-fg)]">{name}</span>
         )}
       </button>
 
