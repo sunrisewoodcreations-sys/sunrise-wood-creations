@@ -30,6 +30,7 @@ import { productLabel, ProductType } from "@/lib/statusSteps";
 import { getWorkflowStage } from "@/lib/workflow";
 import { checkMaterialAvailabilityForOrder } from "@/lib/materialPlanning";
 import WorkflowProgress from "@/components/WorkflowProgress";
+import OrderBackLink from "@/components/OrderBackLink";
 
 export default async function AdminOrderDetailPage({ params }: { params: { id: string } }) {
   const supabase = createClient();
@@ -158,9 +159,7 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <Link href={`/admin/customers/${customer.id}`} className="text-sm text-[#1E3A5F]/60 inline-block">
-          ← Back to {customer.full_name}
-        </Link>
+        <OrderBackLink customerId={customer.id} customerName={customer.full_name} />
         <DeleteOrderButton orderId={order.id} orderTitle={order.title} />
       </div>
 
