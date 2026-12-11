@@ -171,6 +171,17 @@ export async function stepOrders(plan: Plan, offset: number, limit: number) {
 export async function stepFinish(plan: Plan) {
   const admin = createAdminClient();
   const entries = await existingInvoicesToRenumber(admin, plan);
+  // Imported invoices whose PDF didn't draw the first time get another try.
+  const { data: missing } = await admin
+    .from("invoices")
+    .select("id, order_id, invoice_number, invoice_year, orders:order_id(details, profiles:customer_id(full_name))")
+    .is("pdf_url", null)
+    .limit(500);
+  (missing || []).forEach((m: any) => {
+    if (String(m.orders?.details || "").startsWith(IMPORT_MARK)) {
+      entries.push({ invoiceId: m.id, orderId: m.order_id, customer: m.orders?.profiles?.full_name || "", from: m.invoice_number, to: m.invoice_number, year: m.invoice_year });
+    }
+  });
   let redrawn = 0;
   const problems: string[] = [];
   for (const e of entries) {
