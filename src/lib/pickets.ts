@@ -154,3 +154,44 @@ export async function estimatePicketCosts(admin: ReturnType<typeof createAdminCl
   }
   return out;
 }
+
+// ---- Pickets set aside for a plan on the Home Screen ----
+// When a cut list is added to the Home Screen its pickets come off the pallets right
+// away (they are cut up now). The plan keeps them as a "pool"; each piece that is later
+// added to stock takes its share of the pool. Anything left in the pool goes back to the
+// pallets if the plan is removed.
+export type PicketAlloc = { purchase_id: string; quantity: number };
+
+export async function sliceReservedPool(admin: ReturnType<typeof createAdminClient>, pool: PicketAlloc[], n: number): Promise<{ allocations: PicketAlloc[]; costCents: number; pool: PicketAlloc[] }> {
+  const rest = pool.map(a => ({ ...a }));
+  const allocations: PicketAlloc[] = [];
+  let need = n;
+  for (const a of rest) {
+    if (need <= 0) break;
+    const take = Math.min(a.quantity, need);
+    if (take > 0) { allocations.push({ purchase_id: a.purchase_id, quantity: take }); a.quantity -= take; need -= take; }
+  }
+  const ids = Array.from(new Set(allocations.map(a => a.purchase_id)));
+  const price: Record<string, number> = {};
+  if (ids.length > 0) {
+    const { data } = await admin.from("picket_purchases").select("id, quantity, total_cost_cents, cost_per_picket_cents").in("id", ids);
+    (data || []).forEach((p: any) => { price[p.id] = p.quantity > 0 ? p.total_cost_cents / p.quantity : p.cost_per_picket_cents; });
+  }
+  const costCents = Math.round(allocations.reduce((s, a) => s + a.quantity * (price[a.purchase_id] || 0), 0));
+  return { allocations, costCents, pool: rest.filter(a => a.quantity > 0) };
+}
+
+export async function releaseReservedPool(admin: ReturnType<typeof createAdminClient>, pool: PicketAlloc[] | undefined | null) {
+  for (const a of pool || []) {
+    const { data: p } = await admin.from("picket_purchases").select("remaining_quantity, quantity").eq("id", a.purchase_id).maybeSingle();
+    if (!p) continue;
+    await admin.from("picket_purchases").update({ remaining_quantity: Math.min((p as any).quantity, (p as any).remaining_quantity + a.quantity) }).eq("id", a.purchase_id);
+  }
+  await syncProductCosts(admin);
+  await checkPicketLowAlert(admin);
+}
+
+export async function availablePickets(admin: ReturnType<typeof createAdminClient>): Promise<number> {
+  const { data } = await admin.from("picket_purchases").select("remaining_quantity");
+  return (data || []).reduce((s: number, p: any) => s + (p.remaining_quantity || 0), 0);
+}

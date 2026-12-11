@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markOldestWaitingOrderReady, giveBuiltUnitToOrder } from "@/lib/inventoryFulfillment";
-import { recordBuiltUnit, assignUnitToLine, findLineForProduct } from "@/lib/builtUnits";
+import { recordBuiltUnit, recordBuiltUnitFromPool, assignUnitToLine, findLineForProduct } from "@/lib/builtUnits";
+import { sliceReservedPool, releaseReservedPool } from "@/lib/pickets";
 import { buildPicketPlan, cedarBoardsNeeded } from "@/lib/picketPlan";
 
 type Item = { productId: string; name: string; quantity: number; added?: number; orderId?: string; historical?: boolean };
@@ -30,8 +31,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   if (body.action === "dismiss") {
+    // Pickets that were set aside for pieces never added go back on the pallets.
+    try { await releaseReservedPool(createAdminClient(), inv.reserved?.pool); } catch (e) { console.error("Releasing set-aside pickets failed:", e); }
     const { error } = await supabase.from("saved_cut_lists")
-      .update({ result_json: { ...list.result_json, inventory: { ...inv, status: "dismissed" } } }).eq("id", list.id);
+      .update({ result_json: { ...list.result_json, inventory: { ...inv, status: "dismissed", reserved: undefined } } }).eq("id", list.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   }
@@ -63,7 +66,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   // Claim this line first so a double-tap can't add twice.
   const newItems = items.map((i, n) => n === idx ? { ...i, added: (i.added ?? 0) + 1 } : i);
   const allDone = newItems.every(i => (i.added ?? 0) >= i.quantity);
-  const claimed = { ...list.result_json, inventory: { ...inv, items: newItems, ...(picketPlan ? { picketPlan } : {}), status: allDone ? "added" : "pending", ...(allDone ? { addedAt: new Date().toISOString() } : {}) } };
+  // Pickets already set aside for this plan: this piece takes its share of them.
+  let poolSlice: Awaited<ReturnType<typeof sliceReservedPool>> | null = null;
+  let reservedNext = inv.reserved;
+  if (inv.reserved && Array.isArray(inv.reserved.pool) && unitPickets != null) {
+    poolSlice = await sliceReservedPool(adminForPlan, inv.reserved.pool, unitPickets);
+    reservedNext = { ...inv.reserved, pool: poolSlice.pool };
+  }
+  const claimed = { ...list.result_json, inventory: { ...inv, items: newItems, ...(reservedNext ? { reserved: reservedNext } : {}), ...(picketPlan ? { picketPlan } : {}), status: allDone ? "added" : "pending", ...(allDone ? { addedAt: new Date().toISOString() } : {}) } };
   const { data: claimRows, error: claimErr } = await supabase
     .from("saved_cut_lists").update({ result_json: claimed }).eq("id", list.id)
     .eq("result_json->inventory->>status", "pending").select("id");
@@ -76,7 +86,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   const target = items[idx].orderId;
   // The piece is built now: its pickets come out of inventory and it remembers its cost.
   let unit: { id: string | null; costCents: number; pickets?: number; warning?: string } = { id: null, costCents: 0 };
-  try { unit = await recordBuiltUnit(admin, productId, unitPickets); } catch (err) { console.error("Recording built piece failed:", err); }
+  try {
+    unit = poolSlice && unitPickets != null
+      ? await recordBuiltUnitFromPool(admin, productId, poolSlice, unitPickets)
+      : await recordBuiltUnit(admin, productId, unitPickets);
+  } catch (err) { console.error("Recording built piece failed:", err); }
   let order = null as { id: string; title: string; customerName: string | null } | null;
   let toOrder = false;
 

@@ -155,3 +155,13 @@ export async function findLineForProduct(admin: Admin, orderId: string, productI
   if (o) return { kind: "order", id: (o as any).id, product_id: productId };
   return null;
 }
+
+// A piece built from pickets that were already taken off the pallets when its plan went
+// on the Home Screen: records the piece with its share of those pickets and their cost.
+export async function recordBuiltUnitFromPool(admin: Admin, productId: string, slice: { allocations: { purchase_id: string; quantity: number }[]; costCents: number }, pickets: number): Promise<{ id: string | null; costCents: number; pickets: number }> {
+  const { data, error } = await admin.from("built_units")
+    .insert({ product_id: productId, cost_cents: slice.costCents, pickets_used: pickets, allocations: slice.allocations })
+    .select("id").single();
+  if (error) console.error("Recording built unit failed:", error.message);
+  return { id: (data as any)?.id ?? null, costCents: slice.costCents, pickets };
+}
