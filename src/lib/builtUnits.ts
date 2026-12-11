@@ -101,3 +101,29 @@ export async function removeShelfUnits(admin: Admin, productId: string, count: n
   }
   return removed;
 }
+
+// Undo one built piece that is sitting on the shelf: its pickets go back on the
+// pallet(s) they came from, the piece is removed, and the product's shelf count
+// goes down by one. Returns false if the piece is missing or already on an order.
+export async function undoShelfUnit(admin: Admin, unitId: string): Promise<boolean> {
+  const { data: u } = await admin.from("built_units").select("id, product_id, order_id, allocations").eq("id", unitId).maybeSingle();
+  if (!u || (u as any).order_id) return false;
+  for (const a of ((u as any).allocations || []) as { purchase_id: string; quantity: number }[]) {
+    const { data: p } = await admin.from("picket_purchases").select("remaining_quantity, quantity").eq("id", a.purchase_id).maybeSingle();
+    if (!p) continue; // that pallet was deleted
+    const back = Math.min((p as any).quantity, (p as any).remaining_quantity + a.quantity);
+    await admin.from("picket_purchases").update({ remaining_quantity: back }).eq("id", a.purchase_id);
+  }
+  await admin.from("built_units").delete().eq("id", unitId);
+  if ((u as any).product_id) {
+    const { data: prod } = await admin.from("products").select("stock_quantity").eq("id", (u as any).product_id).maybeSingle();
+    const old = (prod as any)?.stock_quantity ?? 0;
+    if (prod && old > 0) {
+      await admin.from("products").update({ stock_quantity: old - 1 }).eq("id", (u as any).product_id);
+      await admin.from("product_stock_adjustments").insert({
+        product_id: (u as any).product_id, old_quantity: old, new_quantity: old - 1, reason: "Built piece removed from Pickets page"
+      });
+    }
+  }
+  return true;
+}

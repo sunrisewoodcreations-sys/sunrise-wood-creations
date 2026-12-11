@@ -5,6 +5,7 @@ import PicketPurchaseRow from "@/components/PicketPurchaseRow";
 import YearlyPicketUsageForm from "@/components/YearlyPicketUsageForm";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { costOfFirstPickets } from "@/lib/yearlyPickets";
+import UndoBuiltPieceButton from "@/components/UndoBuiltPieceButton";
 import StockStatusBadge, { stockStatus } from "@/components/StockStatusBadge";
 
 export default async function PicketsPage() {
@@ -175,6 +176,7 @@ export default async function PicketsPage() {
                   <th className="text-right px-4 py-3">Cost</th>
                   <th className="text-left px-4 py-3">Status</th>
                   <th className="text-left px-4 py-3">Built</th>
+                  <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody>
@@ -187,6 +189,7 @@ export default async function PicketsPage() {
                       {u.order_id ? <Link href={`/admin/orders/${u.order_id}`} className="font-semibold text-[#1E3A5F] hover:underline">For {u.orders?.title || "an order"}</Link> : "On the shelf"}
                     </td>
                     <td className="px-4 py-3 text-[#1E3A5F]/50 text-xs font-mono">{new Date(u.built_at).toLocaleDateString()}</td>
+                    <td className="px-4 py-3 text-right">{!u.order_id && <UndoBuiltPieceButton id={u.id} />}</td>
                   </tr>
                 ))}
               </tbody>

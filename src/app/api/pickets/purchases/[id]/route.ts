@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { checkPicketLowAlert, syncProductCosts } from "@/lib/picketCost";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { undoShelfUnit } from "@/lib/builtUnits";
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const supabase = createClient();
@@ -85,13 +86,21 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ error: "Purchase not found" }, { status: 404 });
   }
 
-  // Only allow deleting a pallet that hasn't had anything used from it
-  // yet — deleting one that's already been drawn from would corrupt the
-  // cost history of whatever orders used it.
+  // Pickets from this pallet may be tied up in pieces that were built and are
+  // just sitting on the shelf (for example built for a test or an order that was
+  // later deleted). Those are undone first: pickets go back, shelf count drops.
   if (existing.remaining_quantity !== existing.quantity) {
-    return NextResponse.json({
-      error: "Can't delete this — pickets from this pallet have already been used on an order. Edit it instead."
-    }, { status: 400 });
+    const { data: shelfUnits } = await admin.from("built_units").select("id, allocations").is("order_id", null);
+    for (const u of (shelfUnits || []) as any[]) {
+      if ((u.allocations || []).some((a: any) => a.purchase_id === params.id)) await undoShelfUnit(admin, u.id);
+    }
+    const { data: again } = await admin.from("picket_purchases").select("quantity, remaining_quantity").eq("id", params.id).maybeSingle();
+    // Anything still missing was used on a real order, so the pallet has to stay.
+    if (!again || again.remaining_quantity !== again.quantity) {
+      return NextResponse.json({
+        error: "Can't delete this — pickets from this pallet are on an order. Edit it instead."
+      }, { status: 400 });
+    }
   }
 
   const { error } = await admin.from("picket_purchases").delete().eq("id", params.id);
