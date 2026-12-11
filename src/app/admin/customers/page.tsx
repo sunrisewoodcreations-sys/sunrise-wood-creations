@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { isDemoAccountRequest } from "@/lib/demoMode";
 import AddCustomerForm from "@/components/AddCustomerForm";
-import CustomersTable from "@/components/CustomersTable";
+import CustomersWithSearch from "@/components/CustomersWithSearch";
 
 
 export default async function CustomersPage({ searchParams }: { searchParams: { q?: string } }) {
@@ -16,10 +16,6 @@ export default async function CustomersPage({ searchParams }: { searchParams: { 
     .eq("role", "customer")
     .eq("is_demo", isDemoAccount)
     .order("full_name");
-
-  if (query) {
-    customersQuery = customersQuery.or(`full_name.ilike.%${query}%,email.ilike.%${query}%,phone.ilike.%${query}%`);
-  }
 
   const { data: customers } = await customersQuery;
 
@@ -42,26 +38,9 @@ export default async function CustomersPage({ searchParams }: { searchParams: { 
       <h1 className="font-display text-2xl text-[#1E3A5F] mb-1">Customers</h1>
       <p className="text-sm text-[#1E3A5F]/60 mb-6">Search, view, add and delete customers.</p>
 
-      <div className="flex flex-wrap items-center gap-3 mb-6">
-        <form method="GET" className="flex-1 min-w-[240px]">
-          <input
-            name="q"
-            defaultValue={query}
-            placeholder="Search customers by name, email, or phone..."
-            className="w-full px-3 py-2.5 border border-[#1E3A5F]/15 rounded-md text-sm"
-          />
-        </form>
-        <a
-          href="/api/export/customers"
-          className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-2 rounded-md text-xs font-semibold hover:bg-cream whitespace-nowrap"
-        >
-          Export CSV
-        </a>
-      </div>
-
-      <AddCustomerForm />
-
-      <CustomersTable rows={rows} />
+      <CustomersWithSearch rows={rows} initialQuery={query}>
+        <AddCustomerForm />
+      </CustomersWithSearch>
     </div>
   );
 }

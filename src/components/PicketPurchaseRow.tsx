@@ -86,7 +86,7 @@ export default function PicketPurchaseRow({ purchase }: { purchase: any }) {
       <td className="px-4 py-3 text-right whitespace-nowrap">
         {confirmingDelete ? (
           <div className="flex justify-end items-center gap-2">
-            <span className="text-xs text-[#1E3A5F]/60">Delete this entry?</span>
+            <span className="text-xs text-[#1E3A5F]/60">{alreadyUsed > 0 ? "Delete pallet and undo its built pieces?" : "Delete this entry?"}</span>
             <AdminButton size="sm" variant="destructive" onClick={handleDelete} disabled={loading}>
               {loading ? "..." : "Confirm"}
             </AdminButton>
@@ -95,11 +95,7 @@ export default function PicketPurchaseRow({ purchase }: { purchase: any }) {
         ) : (
           <div className="flex justify-end gap-3">
             <button onClick={() => setEditing(true)} className="text-xs font-semibold text-[#1E3A5F] hover:underline">Edit</button>
-            {alreadyUsed === 0 ? (
-              <button onClick={() => setConfirmingDelete(true)} className="text-xs font-semibold text-ember hover:underline">Delete</button>
-            ) : (
-              <span className="text-xs text-[#1E3A5F]/30" title={`${alreadyUsed} already used from this pallet`}>Delete</span>
-            )}
+            <button onClick={() => setConfirmingDelete(true)} className="text-xs font-semibold text-ember hover:underline">Delete</button>
           </div>
         )}
         {error && !confirmingDelete && <div className="text-ember text-xs mt-1">{error}</div>}

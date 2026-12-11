@@ -42,8 +42,32 @@ function fmtEasternNow(now: Date) {
   return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(now) + " ET";
 }
 
-function getDateRange(period: string, now: Date): { start: Date | null; end: Date; label: string; tag: string } {
+function parseYmd(v: string | null): { y: number; m: number; d: number } | null {
+  const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+  if (!mm) return null;
+  const y = Number(mm[1]), m = Number(mm[2]), d = Number(mm[3]);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+  return { y, m, d };
+}
+
+function getDateRange(period: string, now: Date, from?: string | null, to?: string | null): { start: Date | null; end: Date; label: string; tag: string } {
   const { year, month, day } = easternDateParts(now);
+
+  if (period === "custom") {
+    const a = parseYmd(from ?? null), b = parseYmd(to ?? null);
+    if (!a || !b) throw new Error("Pick both dates");
+    const aT = Date.UTC(a.y, a.m - 1, a.d), bT = Date.UTC(b.y, b.m - 1, b.d);
+    if (bT < aT) throw new Error("The end date is before the start date");
+    const nextDay = new Date(bT + 24 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return {
+      start: easternMidnightUtc(a.y, a.m, a.d),
+      end: easternMidnightUtc(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate()),
+      label: `${fmtDay(a.y, a.m, a.d)} to ${fmtDay(b.y, b.m, b.d)}`,
+      tag: `${a.y}-${pad(a.m)}-${pad(a.d)}_to_${b.y}-${pad(b.m)}-${pad(b.d)}`
+    };
+  }
 
   if (period === "today") {
     const start = easternMidnightUtc(year, month, day);
@@ -101,9 +125,9 @@ export async function GET(req: NextRequest) {
   const byCustomer = req.nextUrl.searchParams.get("groupBy") === "customer";
   let range;
   try {
-    range = getDateRange(period, new Date());
-  } catch {
-    return NextResponse.json({ error: "Invalid period" }, { status: 400 });
+    range = getDateRange(period, new Date(), req.nextUrl.searchParams.get("from"), req.nextUrl.searchParams.get("to"));
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message === "Unknown period" ? "Invalid period" : e?.message || "Invalid period" }, { status: 400 });
   }
 
   const admin = createAdminClient();
@@ -148,7 +172,7 @@ export async function GET(req: NextRequest) {
   const { data: itemRows } = orderIds.length > 0
     ? await admin
         .from("order_items")
-        .select("order_id, title, product_type, quantity, unit_price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
+        .select("order_id, title, product_type, quantity, unit_price_cents, tax_exempt, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
         .in("order_id", orderIds)
     : { data: [] as any[] };
 
@@ -167,13 +191,14 @@ export async function GET(req: NextRequest) {
 
   const orderIdsWithItems = new Set((itemRows || []).map((it: any) => it.order_id));
 
-  const itemTotals: Record<string, { qty: number; revenueCents: number; costCents: number }> = {};
+  const itemTotals: Record<string, { qty: number; revenueCents: number; exemptCents: number; costCents: number }> = {};
 
   (itemRows || []).forEach((it: any) => {
     const key = groupKey(it.order_id, it.products?.name || it.title || "Untitled");
-    if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
+    if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, exemptCents: 0, costCents: 0 };
     itemTotals[key].qty += it.quantity || 1;
     itemTotals[key].revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
+    if (it.tax_exempt) itemTotals[key].exemptCents += (it.unit_price_cents || 0) * (it.quantity || 1);
 
     if (it.material_cost_cents != null) {
       itemTotals[key].costCents += it.material_cost_cents;
@@ -185,7 +210,7 @@ export async function GET(req: NextRequest) {
   (ordersInRange || []).forEach((o: any) => {
     if (orderIdsWithItems.has(o.id)) return;
     const key = groupKey(o.id, o.products?.name || o.title || "Untitled");
-    if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
+    if (!itemTotals[key]) itemTotals[key] = { qty: 0, revenueCents: 0, exemptCents: 0, costCents: 0 };
     itemTotals[key].qty += o.quantity || 1;
     itemTotals[key].revenueCents += o.price_cents || 0;
 
@@ -201,23 +226,25 @@ export async function GET(req: NextRequest) {
       name,
       qty: v.qty,
       revenue: v.revenueCents / 100,
-      net: v.revenueCents / (1 + SALES_TAX_RATE) / 100,
+      exempt: v.exemptCents / 100,
+      net: ((v.revenueCents - v.exemptCents) / (1 + SALES_TAX_RATE) + v.exemptCents) / 100,
       cost: v.costCents / 100,
-      profit: (v.revenueCents / (1 + SALES_TAX_RATE) - v.costCents) / 100
+      profit: ((v.revenueCents - v.exemptCents) / (1 + SALES_TAX_RATE) + v.exemptCents - v.costCents) / 100
     }))
     .sort((a, b) => b.revenue - a.revenue);
 
   const grandRevenue = rows.reduce((sum, r) => sum + r.revenue, 0);
   const grandCost = rows.reduce((sum, r) => sum + r.cost, 0);
-  const grandProfit = grandRevenue / (1 + SALES_TAX_RATE) - grandCost; // excludes sales tax
+  const grandNet = rows.reduce((sum, r) => sum + r.net, 0); // revenue without sales tax
+  const grandProfit = grandNet - grandCost; // excludes sales tax
   const grandQty = rows.reduce((sum, r) => sum + r.qty, 0);
 
-  const salesTaxOwed = grandRevenue - grandRevenue / (1 + SALES_TAX_RATE);
+  const salesTaxOwed = grandRevenue - grandNet;
   const michiganIncomeTaxOwed = grandProfit > 0 ? grandProfit * (michiganPercent / 100) : 0;
   const federalIncomeTaxOwed = grandProfit > 0 ? grandProfit * (federalPercent / 100) : 0;
 
   const parts = sumCostParts(itemRows || [], ordersInRange || []);
-  const salesBeforeTax = grandRevenue / (1 + SALES_TAX_RATE);
+  const salesBeforeTax = grandNet;
 
   // Build the PDF.
   const doc = await PDFDocument.create();

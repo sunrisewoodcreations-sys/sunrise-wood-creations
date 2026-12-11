@@ -59,7 +59,7 @@ export default function CutListGenerator({
     { productId: bomReadyProducts[0]?.id || "", qty: "1" }
   ]);
   // Finished products this cut list makes — saved with it so the Home Screen can offer "Add to stock".
-  const [genItems, setGenItems] = useState<{ productId: string; name: string; quantity: number; orderId?: string; customerName?: string; orderTitle?: string }[]>([]);
+  const [genItems, setGenItems] = useState<{ productId: string; name: string; quantity: number; orderId?: string; customerName?: string; orderTitle?: string; historical?: boolean }[]>([]);
   const [autoSent, setAutoSent] = useState(false);
   const [generated, setGenerated] = useState<{ generatedKey?: string; jobSig?: string[]; normalResults: OptimizationResult[]; trimResults: OptimizationResult[]; label: string } | null>(null);
   const [generationError, setGenerationError] = useState("");
@@ -212,7 +212,7 @@ export default function CutListGenerator({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        name: `${generated.label} — ${new Date().toLocaleDateString()}`,
+        name: `${generated.label.replace(/ — \d{1,2}\/\d{1,2}\/\d{4}$/, "")} — ${new Date().toLocaleDateString()}`,
         boardLength, kerf,
         resultJson: { ...generated, inventory: { status: "pending", items: genItems }, cutProgress: cuts.progress }
       })
@@ -260,6 +260,11 @@ export default function CutListGenerator({
     setBoardLength(list.board_length);
     setKerf(list.kerf);
     setGenerated({ normalResults: list.result_json.normalResults, trimResults: list.result_json.trimResults, label: list.name });
+    // A saved plan that makes finished products can be put on the Home Screen again:
+    // same products and quantities, nothing counted as added yet.
+    const savedItems = Array.isArray(list.result_json?.inventory?.items) ? list.result_json.inventory.items : [];
+    setGenItems(savedItems.map((i: any) => ({ productId: i.productId, name: i.name, quantity: i.quantity, orderId: i.orderId, customerName: i.customerName, orderTitle: i.orderTitle, historical: i.historical })));
+    setAutoSent(false);
     cuts.load(list.id ?? null, list.result_json.cutProgress);
     setMode("saved");
   }

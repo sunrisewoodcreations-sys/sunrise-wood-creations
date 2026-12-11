@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const SALES_TAX_RATE = 0.06;
 
@@ -17,6 +18,15 @@ function easternMidnightUtc(year: number, month: number, day: number): Date {
     if (y === year && m === month && d === day && h === 0) return guess;
   }
   return new Date(Date.UTC(year, month - 1, day, 5, 0, 0));
+}
+
+function parseYmd(v: string | undefined): { y: number; m: number; d: number } | null {
+  const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+  if (!mm) return null;
+  const y = Number(mm[1]), m = Number(mm[2]), d = Number(mm[3]);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+  return { y, m, d };
 }
 
 function easternParts(date: Date) {
@@ -43,17 +53,17 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
   });
 
   if (orderIds.length === 0) {
-    return { revenue: 0, cost: 0, profit: 0, materialsCost: 0, picketsUsed: 0 };
+    return { revenue: 0, exempt: 0, cost: 0, profit: 0, materialsCost: 0, picketsUsed: 0, cedarCents: 0 };
   }
 
   const { data: orders } = await supabase
     .from("orders")
-    .select("id, quantity, price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
+    .select("id, product_type, quantity, price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
     .in("id", orderIds);
 
   const { data: items } = await supabase
     .from("order_items")
-    .select("order_id, quantity, unit_price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
+    .select("order_id, product_type, quantity, unit_price_cents, tax_exempt, material_cost_cents, pickets_used, products:product_id(cost_cents)")
     .in("order_id", orderIds);
 
   const orderIdsWithItems = new Set((items || []).map((it: any) => it.order_id));
@@ -61,14 +71,18 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
   let picketsUsed = 0;
 
   let revenueCents = 0;
+  let exemptCents = 0; // untaxed lines (e.g. delivery fees)
   let costCents = 0;
+  let cedarCents = 0;
 
   (items || []).forEach((it: any) => {
     revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
+    if (it.tax_exempt) exemptCents += (it.unit_price_cents || 0) * (it.quantity || 1);
     picketsUsed += it.pickets_used || 0;
     if (it.material_cost_cents != null) {
       costCents += it.material_cost_cents;
       materialsCostCents += it.material_cost_cents;
+      if (it.product_type === "planter") cedarCents += it.material_cost_cents;
     } else {
       costCents += (it.products?.cost_cents || 0) * (it.quantity || 1);
     }
@@ -81,6 +95,7 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
     if (o.material_cost_cents != null) {
       costCents += o.material_cost_cents;
       materialsCostCents += o.material_cost_cents;
+      if (o.product_type === "planter") cedarCents += o.material_cost_cents;
     } else {
       costCents += (o.products?.cost_cents || 0) * (o.quantity || 1);
     }
@@ -88,11 +103,13 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
 
   return {
     revenue: revenueCents / 100,
+    exempt: exemptCents / 100,
     cost: costCents / 100,
-    // Profit excludes the 6% sales tax (prices are tax-inclusive)
-    profit: (revenueCents / (1 + SALES_TAX_RATE) - costCents) / 100,
+    // Profit excludes the 6% sales tax (prices are tax-inclusive, except untaxed lines)
+    profit: ((revenueCents - exemptCents) / (1 + SALES_TAX_RATE) + exemptCents - costCents) / 100,
     materialsCost: materialsCostCents / 100,
-    picketsUsed
+    picketsUsed,
+    cedarCents
   };
 }
 
@@ -105,7 +122,7 @@ function SummaryBox({ label, value, color }: { label: string; value: string; col
   );
 }
 
-export default async function ReportsPage() {
+export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string } }) {
   const supabase = createClient();
 
   const { data: settings } = await supabase.from("report_settings").select("*").eq("id", 1).maybeSingle();
@@ -120,13 +137,30 @@ export default async function ReportsPage() {
   const now = new Date();
   const yearStart = easternMidnightUtc(year, 1, 1);
 
-  const [quarterTotals, yearTotals] = await Promise.all([
+  // Optional custom dates (?from=YYYY-MM-DD&to=YYYY-MM-DD), both days included.
+  const fromP = parseYmd(searchParams?.from), toP = parseYmd(searchParams?.to);
+  let customError = "";
+  let customRange: { start: Date; end: Date } | null = null;
+  if (searchParams?.from || searchParams?.to) {
+    if (!fromP || !toP) customError = "Pick both a start date and an end date.";
+    else if (Date.UTC(toP.y, toP.m - 1, toP.d) < Date.UTC(fromP.y, fromP.m - 1, fromP.d)) customError = "The end date is before the start date.";
+    else {
+      const nextDay = new Date(Date.UTC(toP.y, toP.m - 1, toP.d) + 24 * 60 * 60 * 1000);
+      customRange = {
+        start: easternMidnightUtc(fromP.y, fromP.m, fromP.d),
+        end: easternMidnightUtc(nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate())
+      };
+    }
+  }
+
+  const [quarterTotals, yearTotals, customTotals] = await Promise.all([
     getPeriodTotals(supabase, quarterStart, now),
-    getPeriodTotals(supabase, yearStart, now)
+    getPeriodTotals(supabase, yearStart, now),
+    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
   ]);
 
-  function taxFigures(totals: { revenue: number; profit: number }) {
-    const salesTax = totals.revenue - totals.revenue / (1 + SALES_TAX_RATE);
+  function taxFigures(totals: { revenue: number; exempt: number; profit: number }) {
+    const salesTax = (totals.revenue - totals.exempt) - (totals.revenue - totals.exempt) / (1 + SALES_TAX_RATE);
     const michiganTax = totals.profit > 0 ? totals.profit * (michiganPercent / 100) : 0;
     const federalTax = totals.profit > 0 ? totals.profit * (federalPercent / 100) : 0;
     const takeHome = totals.profit - michiganTax - federalTax;
@@ -135,6 +169,9 @@ export default async function ReportsPage() {
 
   const quarterTax = taxFigures(quarterTotals);
   const yearTax = taxFigures(yearTotals);
+  const customTax = customTotals ? taxFigures(customTotals) : null;
+  const customQs = fromP && toP ? `period=custom&from=${searchParams.from}&to=${searchParams.to}` : "";
+  const fmtYmd = (p: { y: number; m: number; d: number }) => new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
   return (
     <div>
@@ -156,6 +193,45 @@ export default async function ReportsPage() {
       <p className="text-sm text-[#1E3A5F]/60 mb-6">
         Based on orders actually picked up, dated by when they were picked up — same rule used everywhere else.
       </p>
+
+      <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Pick your own dates</h2>
+      <p className="text-sm text-[#1E3A5F]/60 mb-4">
+        Choose a start and end date (both days are included). You'll see the numbers below and can download the PDFs for those dates.
+      </p>
+      <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
+        <form method="GET" className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-[#1E3A5F]/70">From
+            <input type="date" name="from" defaultValue={searchParams?.from || ""} required className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
+          </label>
+          <label className="text-xs text-[#1E3A5F]/70">To
+            <input type="date" name="to" defaultValue={searchParams?.to || ""} required className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
+          </label>
+          <button type="submit" className="bg-[#1E3A5F] text-white rounded-md px-4 py-2 text-sm font-semibold">Show these dates</button>
+          {(searchParams?.from || searchParams?.to) && (
+            <a href="/admin/reports" className="text-xs text-[#1E3A5F]/60 underline py-2">Clear</a>
+          )}
+        </form>
+        {customError && <p className="text-sm text-ember mt-3">{customError}</p>}
+        {customTotals && customTax && fromP && toP && (
+          <div className="mt-5">
+            <h3 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{fmtYmd(fromP)} to {fmtYmd(toP)}</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+              <SummaryBox label="Revenue (without sales tax)" value={`$${(customTotals.revenue - taxFigures(customTotals).salesTax).toFixed(2)}`} />
+              <SummaryBox label="What you actually made (profit)" value={`$${customTotals.profit.toFixed(2)}`} color={customTotals.profit >= 0 ? "text-sage" : "text-ember"} />
+              <SummaryBox label="Pickets used (sold)" value={`${customTotals.picketsUsed}`} />
+              <SummaryBox label="Materials & parts cost" value={`-$${customTotals.materialsCost.toFixed(2)}`} color="text-ember" />
+              <SummaryBox label="Sales tax owed (6% MI)" value={`$${customTax.salesTax.toFixed(2)}`} color="text-ember" />
+              <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${customTax.michiganTax.toFixed(2)}`} color="text-ember" />
+              <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${customTax.federalTax.toFixed(2)}`} color="text-ember" />
+              <SummaryBox label="Take-home (after all tax)" value={`$${customTax.takeHome.toFixed(2)}`} color={customTax.takeHome >= 0 ? "text-sage" : "text-ember"} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a href={`/api/reports/sales-by-item?${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by item (PDF)</a>
+              <a href={`/api/reports/sales-by-item?groupBy=customer&${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by customer (PDF)</a>
+            </div>
+          </div>
+        )}
+      </div>
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Sales by item (detailed PDF)</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
@@ -191,7 +267,7 @@ export default async function ReportsPage() {
 
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{quarterLabel}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Revenue (without sales tax)" value={`$${(quarterTotals.revenue / 1.06).toFixed(2)}`} />
+        <SummaryBox label="Revenue (without sales tax)" value={`$${(quarterTotals.revenue - taxFigures(quarterTotals).salesTax).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${quarterTotals.picketsUsed}`} />
         <SummaryBox label="Materials & parts cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
@@ -203,7 +279,7 @@ export default async function ReportsPage() {
 
       <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Year to date ({year})</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Revenue (without sales tax)" value={`$${(yearTotals.revenue / 1.06).toFixed(2)}`} />
+        <SummaryBox label="Revenue (without sales tax)" value={`$${(yearTotals.revenue - taxFigures(yearTotals).salesTax).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
         <SummaryBox label="Pickets used (sold)" value={`${yearTotals.picketsUsed}`} />
         <SummaryBox label="Materials & parts cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />

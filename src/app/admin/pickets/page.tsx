@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import AddPicketPurchaseForm from "@/components/AddPicketPurchaseForm";
+import PicketPurchaseCard from "@/components/PicketPurchaseCard";
 import PicketPurchaseRow from "@/components/PicketPurchaseRow";
+import YearlyPicketUsageForm from "@/components/YearlyPicketUsageForm";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { costOfFirstPickets } from "@/lib/yearlyPickets";
+import PiecesBuiltTable from "@/components/PiecesBuiltTable";
 import StockStatusBadge, { stockStatus } from "@/components/StockStatusBadge";
 
 export default async function PicketsPage() {
@@ -25,6 +30,13 @@ export default async function PicketsPage() {
       .order("built_at", { ascending: false })
       .limit(30)
   ]);
+
+  const thisYear = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(new Date()));
+  const { data: yearRow } = await supabase.from("yearly_picket_usage").select("pickets_used").eq("year", thisYear).maybeSingle();
+  const totalBought = (purchases || []).reduce((s: number, p: any) => s + (p.quantity || 0), 0);
+  const { data: planterLines } = await supabase.from("order_items").select("pickets_used").eq("product_type", "planter");
+  const onOrders = (planterLines || []).reduce((s: number, r: any) => s + (r.pickets_used || 0), 0);
+  const yearCost = yearRow?.pickets_used != null ? await costOfFirstPickets(createAdminClient(), yearRow.pickets_used) : null;
 
   const totalRemaining = (purchases || []).reduce((s: number, p: any) => s + p.remaining_quantity, 0);
   const totalValueRemainingCents = (purchases || []).reduce((s: number, p: any) => s + (p.quantity > 0 ? (p.remaining_quantity / p.quantity) * p.total_cost_cents : p.remaining_quantity * p.cost_per_picket_cents), 0);
@@ -53,6 +65,15 @@ export default async function PicketsPage() {
       <p className="text-sm text-[#1E3A5F]/60 mb-6">
         For planter box materials only. Log each pallet as you buy it — usage gets costed oldest-pallet-first automatically.
       </p>
+
+      <YearlyPicketUsageForm
+        year={thisYear}
+        initialUsed={yearRow?.pickets_used ?? null}
+        totalBought={totalBought}
+        onOrders={onOrders}
+        costOfUsedCents={yearCost ? yearCost.costCents : null}
+        short={yearCost ? yearCost.short : 0}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
         <div className={`bg-white border-2 rounded-xl shadow-sm p-5 ${CARD_BORDER[picketStatus]}`}>
@@ -106,35 +127,10 @@ export default async function PicketsPage() {
       </table>
       </div>
 
-      {/* Mobile card view — same purchase data, edit/delete still work
-          via the same PicketPurchaseRow logic (rendered as a table row
-          hidden on mobile isn't practical here, so mobile shows a
-          simplified read display; edit/delete stays available on desktop). */}
+      {/* Phone view: cards with the same edit / delete as the desktop table. */}
       <div className="md:hidden space-y-3">
         {purchases?.map((p: any) => (
-          <div key={p.id} className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold text-[#1E3A5F]">{new Date(p.purchased_at + "T00:00:00").toLocaleDateString()}</div>
-              <span className={`text-sm font-bold px-2 py-1 rounded-full ${p.remaining_quantity > 0 ? "bg-sage/15 text-sage" : "bg-[#1E3A5F]/5 text-[#1E3A5F]/40"}`}>
-                {p.remaining_quantity} left
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-sm">
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Bought</div>
-                <div className="text-[#1E3A5F]/70">{p.quantity}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Total paid</div>
-                <div className="text-[#1E3A5F]/70">${(p.total_cost_cents / 100).toFixed(2)}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Per picket</div>
-                <div className="text-[#1E3A5F]/70">${(p.cost_per_picket_cents / 100).toFixed(2)}</div>
-              </div>
-            </div>
-            <p className="text-[11px] text-[#1E3A5F]/40 mt-3">To edit or delete a purchase, use a desktop screen.</p>
-          </div>
+          <PicketPurchaseCard key={p.id} purchase={p} />
         ))}
         {(!purchases || purchases.length === 0) && (
           <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm px-4 py-6 text-center text-sm text-[#1E3A5F]/50">
@@ -147,32 +143,7 @@ export default async function PicketsPage() {
         <div className="mt-8">
           <h2 className="font-display text-lg text-[#1E3A5F] mb-2">Pieces built</h2>
           <p className="text-xs text-[#1E3A5F]/50 mb-3">Pickets come out of inventory when a piece is built. Each piece keeps the cost of its own pickets.</p>
-          <div className="overflow-x-auto bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
-                  <th className="text-left px-4 py-3">Piece</th>
-                  <th className="text-right px-4 py-3">Pickets</th>
-                  <th className="text-right px-4 py-3">Cost</th>
-                  <th className="text-left px-4 py-3">Status</th>
-                  <th className="text-left px-4 py-3">Built</th>
-                </tr>
-              </thead>
-              <tbody>
-                {builtUnits.map((u: any) => (
-                  <tr key={u.id} className="border-t border-[#1E3A5F]/10">
-                    <td className="px-4 py-3 text-[#1E3A5F]">{u.products?.name || "Deleted product"}</td>
-                    <td className="px-4 py-3 text-right text-[#1E3A5F]/70">{u.pickets_used || "—"}</td>
-                    <td className="px-4 py-3 text-right text-[#1E3A5F]/70">${(u.cost_cents / 100).toFixed(2)}</td>
-                    <td className="px-4 py-3 text-[#1E3A5F]/70">
-                      {u.order_id ? <Link href={`/admin/orders/${u.order_id}`} className="font-semibold text-[#1E3A5F] hover:underline">For {u.orders?.title || "an order"}</Link> : "On the shelf"}
-                    </td>
-                    <td className="px-4 py-3 text-[#1E3A5F]/50 text-xs font-mono">{new Date(u.built_at).toLocaleDateString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PiecesBuiltTable units={builtUnits} />
         </div>
       )}
 

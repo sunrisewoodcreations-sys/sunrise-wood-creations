@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { releaseReservedPool } from "@/lib/pickets";
 
 // Saves how many boards have been cut (tap-to-mark progress) with the list.
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -41,6 +43,12 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ error: "Not authorized" }, { status: 403 });
   }
 
+  // A plan still waiting on the Home Screen gives its set-aside pickets back.
+  const { data: row } = await supabase.from("saved_cut_lists").select("result_json").eq("id", params.id).maybeSingle();
+  const inv = (row as any)?.result_json?.inventory;
+  if (inv?.status === "pending" && inv.reserved?.pool) {
+    try { await releaseReservedPool(createAdminClient(), inv.reserved.pool); } catch (e) { console.error("Releasing set-aside pickets failed:", e); }
+  }
   const { error } = await supabase.from("saved_cut_lists").delete().eq("id", params.id);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
