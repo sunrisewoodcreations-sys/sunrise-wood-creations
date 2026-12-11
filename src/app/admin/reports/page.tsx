@@ -228,9 +228,23 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
             <div className="flex flex-wrap gap-2">
               <a href={`/api/reports/sales-by-item?${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by item (PDF)</a>
               <a href={`/api/reports/sales-by-item?groupBy=customer&${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by customer (PDF)</a>
+              <a href={`/api/reports/gross-sales?${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download gross sales for taxes (PDF)</a>
             </div>
           </div>
         )}
+      </div>
+
+      <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Gross sales for taxes (PDF)</h2>
+      <p className="text-sm text-[#1E3A5F]/60 mb-4">
+        What you took in with only the sales tax removed. No lumber, parts or other costs are taken out. Includes a month-by-month list and every order.
+      </p>
+      <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
+        <div className="flex flex-wrap gap-2">
+          {[["this_month", "This month"], ["this_quarter", "This quarter"], ["this_year", "This year"], ["lifetime", "Lifetime"]].map(([k, l]) => (
+            <a key={k} href={`/api/reports/gross-sales?period=${k}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">{l}</a>
+          ))}
+        </div>
+        <p className="text-xs text-[#1E3A5F]/50 mt-3">For other dates, use "Pick your own dates" above.</p>
       </div>
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Sales by item (detailed PDF)</h2>
