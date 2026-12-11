@@ -18,13 +18,16 @@ const GUESS: Record<string, RegExp> = {
   itemQty: /quantity|qty/i,
   itemPrice: /^price|unit\s*price|rate/i,
   itemAmount: /amount|line\s*total|total/i,
-  cName: /customer\s*name|^name$|^customer$|display\s*name|company/i,
+  cName: /^company$|customer\s*name|^name$|^customer$|display\s*name/i,
+  cFirst: /^first\s*name$|^firstname$/i,
+  cLast: /^last\s*name$|^lastname$/i,
+  cCreated: /^createdat$|created/i,
   cEmail: /e-?mail/i,
-  cPhone: /phone|mobile|cell|tel/i,
-  cAddress: /^address|address\s*line\s*1|street|^address$/i,
-  cCity: /city|town/i,
-  cState: /state|province/i,
-  cZip: /zip|postal/i
+  cPhone: /^phone$|^mobile$|phone|mobile|cell|tel/i,
+  cAddress: /^billingaddress1$|billing\s*address\s*1|^address|address\s*line\s*1|street/i,
+  cCity: /^billingcity$|billing\s*city|city|town/i,
+  cState: /^billingprovince$|billing\s*(province|state)|state|province/i,
+  cZip: /^billingpostalcode$|billing\s*postal|zip|postal/i
 };
 function guess(headers: string[], key: string): string {
   const re = GUESS[key];
@@ -40,7 +43,7 @@ const ITEM_FIELDS: [string, string][] = [
 ];
 
 const CUSTOMER_FIELDS: [string, string][] = [
-  ["cName", "Customer name"], ["cEmail", "Email (optional)"], ["cPhone", "Phone (optional)"],
+  ["cName", "Customer name (Wave puts it in \"company\")"], ["cFirst", "First name (used instead if filled in)"], ["cLast", "Last name (used instead if filled in)"], ["cEmail", "Email (optional)"], ["cPhone", "Phone (optional)"],
   ["cAddress", "Street address (optional)"], ["cCity", "City (optional)"], ["cState", "State (optional)"], ["cZip", "ZIP (optional)"]
 ];
 
@@ -109,9 +112,9 @@ export default function ImportOrdersPreview() {
   }
 
   const custSummary = useMemo(() => {
-    if (!cust || !custMap.cName) return null;
+    if (!cust || (!custMap.cName && !custMap.cFirst)) return null;
     const rows = cust.rows.map(r => ({
-      name: (r[custMap.cName] || "").trim(),
+      name: ([custMap.cFirst ? r[custMap.cFirst] : "", custMap.cLast ? r[custMap.cLast] : ""].map(v => (v || "").trim()).filter(Boolean).join(" ") || (r[custMap.cName] || "").trim()),
       email: custMap.cEmail ? (r[custMap.cEmail] || "").trim() : "",
       phone: custMap.cPhone ? (r[custMap.cPhone] || "").trim() : "",
       address: [custMap.cAddress, custMap.cCity, custMap.cState, custMap.cZip].map(k => (k ? (r[k] || "").trim() : "")).filter(Boolean).join(", ")
@@ -120,6 +123,7 @@ export default function ImportOrdersPreview() {
     rows.forEach(c => { const k = c.name.toLowerCase(); nameCount[k] = (nameCount[k] || 0) + 1; });
     const emailCount: Record<string, number> = {};
     rows.forEach(c => { if (c.email) { const k = c.email.toLowerCase(); emailCount[k] = (emailCount[k] || 0) + 1; } });
+    const looksTest = rows.filter(c => /^test\b/i.test(c.name)).length;
     const dupNames = Object.values(nameCount).filter(n => n > 1).length;
     const dupEmails = Object.values(emailCount).filter(n => n > 1).length;
     const invNames = new Set((inv?.rows || []).map(r => (invMap.customer ? r[invMap.customer] : "").trim().toLowerCase()).filter(Boolean));
@@ -130,7 +134,7 @@ export default function ImportOrdersPreview() {
       withEmail: rows.filter(c => c.email).length,
       withPhone: rows.filter(c => c.phone).length,
       withAddress: rows.filter(c => c.address).length,
-      dupNames, dupEmails, invoiceOnly: inv ? invoiceOnly : null
+      looksTest, dupNames, dupEmails, invoiceOnly: inv ? invoiceOnly : null
     };
   }, [cust, custMap, inv, invMap]);
 
@@ -186,6 +190,7 @@ export default function ImportOrdersPreview() {
               <div key={String(l)} className="border border-[#1E3A5F]/10 rounded-lg px-3 py-2 bg-white"><div className="text-xs text-[#1E3A5F]/60">{l}</div><div className="font-semibold text-[#1E3A5F]">{v}</div></div>
             ))}
           </div>
+          {custSummary.looksTest > 0 && <p className="mb-2 text-sm text-ember">{custSummary.looksTest} customer(s) named "Test" will be skipped when importing.</p>}
           {(custSummary.dupNames > 0 || custSummary.dupEmails > 0 || (custSummary.invoiceOnly ?? 0) > 0) && (
             <ul className="mb-3 text-sm text-ember list-disc pl-5">
               {custSummary.dupNames > 0 && <li>{custSummary.dupNames} name(s) appear more than once.</li>}
