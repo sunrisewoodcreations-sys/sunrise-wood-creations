@@ -14,10 +14,10 @@ const GUESS: Record<string, RegExp> = {
   paid: /amount\s*paid|paid\s*amount|^(invoice\s*)?paid$|payments?\s*received/i,
   status: /status/i,
   email: /e-?mail/i,
-  itemName: /product|item|description|name/i,
+  itemName: /^item\s*name$|^product(\s*name)?$|^item$/i,
   itemQty: /quantity|qty/i,
-  itemPrice: /^price|unit\s*price|rate/i,
-  itemAmount: /amount|line\s*total|total/i,
+  itemPrice: /^unit\s*price$|^price$/i,
+  itemAmount: /item\s*total\s*with\s*tax|^line\s*total$/i,
   cName: /^company$|customer\s*name|^name$|^customer$|display\s*name/i,
   cFirst: /^first\s*name$|^firstname$/i,
   cLast: /^last\s*name$|^lastname$/i,
@@ -129,19 +129,20 @@ export default function ImportOrdersPreview() {
     const invNames = new Set((inv?.rows || []).map(r => (invMap.customer ? r[invMap.customer] : "").trim().toLowerCase()).filter(Boolean));
     const known = new Set(rows.map(c => c.name.toLowerCase()));
     const invoiceOnly = Array.from(invNames).filter(n => !known.has(n)).length;
+    const noInvoice = rows.filter(c => !invNames.has(c.name.toLowerCase())).length;
     return {
       rows,
       withEmail: rows.filter(c => c.email).length,
       withPhone: rows.filter(c => c.phone).length,
       withAddress: rows.filter(c => c.address).length,
-      looksTest, dupNames, dupEmails, invoiceOnly: inv ? invoiceOnly : null
+      looksTest, dupNames, dupEmails, invoiceOnly: inv ? invoiceOnly : null, noInvoice: inv ? noInvoice : null
     };
   }, [cust, custMap, inv, invMap]);
 
   const summary = useMemo(() => {
     if (!inv) return null;
     const g = (r: Record<string, string>, k: string) => (invMap[k] ? r[invMap[k]] : "") || "";
-    const itemsBy: Record<string, { name: string; qty: number; price: number | null }[]> = {};
+    const itemsBy: Record<string, { name: string; qty: number; price: number | null; amount: number | null }[]> = {};
     if (items && itemMap.number) {
       for (const r of items.rows) {
         const n = r[itemMap.number];
@@ -149,7 +150,8 @@ export default function ImportOrdersPreview() {
         (itemsBy[n] ||= []).push({
           name: itemMap.itemName ? r[itemMap.itemName] : "",
           qty: itemMap.itemQty ? (parseMoney(r[itemMap.itemQty]) ?? 1) : 1,
-          price: itemMap.itemPrice ? parseMoney(r[itemMap.itemPrice]) : null
+          price: itemMap.itemPrice ? parseMoney(r[itemMap.itemPrice]) : null,
+          amount: itemMap.itemAmount ? parseMoney(r[itemMap.itemAmount]) : null
         });
       }
     }
@@ -177,6 +179,12 @@ export default function ImportOrdersPreview() {
     const noDate = orders.filter(o => !o.date).length;
     if (noDate) warnings.push(`${noDate} invoice(s) have no date.`);
     if (items && orders.every(o => o.items.length === 0)) warnings.push("None of the items matched an invoice number. Check the invoice number column in both files.");
+    if (items && itemMap.itemAmount) {
+      const off = orders.filter(o => o.items.length && o.total != null && o.items.every(it => it.amount != null) && Math.abs(o.items.reduce((a, it) => a + (it.amount || 0), 0) - o.total) > 0.05).map(o => o.number);
+      if (off.length) warnings.push(`${off.length} invoice(s) have items that don't add up to the invoice total (${off.slice(0, 8).join(", ")}${off.length > 8 ? ", …" : ""}). The invoice total is what gets used.`);
+    }
+    const noItems = orders.filter(o => !o.items.length).length;
+    if (items && noItems) warnings.push(`${noItems} invoice(s) have no items in the items file.`);
     const dupes = orders.length - new Set(orders.map(o => o.number)).size;
     if (dupes > 0) warnings.push(`${dupes} duplicate invoice number(s).`);
     return { orders, customers: customers.size, sum, warnings };
@@ -201,6 +209,7 @@ export default function ImportOrdersPreview() {
             ))}
           </div>
           {custSummary.looksTest > 0 && <p className="mb-2 text-sm text-ember">{custSummary.looksTest} customer(s) named "Test" will be skipped when importing.</p>}
+          {(custSummary.noInvoice ?? 0) > 0 && <p className="mb-2 text-sm text-ember">{custSummary.noInvoice} customer(s) have no invoice and will be skipped, so only customers who bought something are imported.</p>}
           {(custSummary.dupNames > 0 || custSummary.dupEmails > 0 || (custSummary.invoiceOnly ?? 0) > 0) && (
             <ul className="mb-3 text-sm text-ember list-disc pl-5">
               {custSummary.dupNames > 0 && <li>{custSummary.dupNames} name(s) appear more than once.</li>}
