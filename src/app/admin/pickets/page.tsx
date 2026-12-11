@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import AddPicketPurchaseForm from "@/components/AddPicketPurchaseForm";
+import PicketPurchaseCard from "@/components/PicketPurchaseCard";
 import PicketPurchaseRow from "@/components/PicketPurchaseRow";
 import YearlyPicketUsageForm from "@/components/YearlyPicketUsageForm";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -126,35 +127,10 @@ export default async function PicketsPage() {
       </table>
       </div>
 
-      {/* Mobile card view — same purchase data, edit/delete still work
-          via the same PicketPurchaseRow logic (rendered as a table row
-          hidden on mobile isn't practical here, so mobile shows a
-          simplified read display; edit/delete stays available on desktop). */}
+      {/* Phone view: cards with the same edit / delete as the desktop table. */}
       <div className="md:hidden space-y-3">
         {purchases?.map((p: any) => (
-          <div key={p.id} className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold text-[#1E3A5F]">{new Date(p.purchased_at + "T00:00:00").toLocaleDateString()}</div>
-              <span className={`text-sm font-bold px-2 py-1 rounded-full ${p.remaining_quantity > 0 ? "bg-sage/15 text-sage" : "bg-[#1E3A5F]/5 text-[#1E3A5F]/40"}`}>
-                {p.remaining_quantity} left
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-sm">
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Bought</div>
-                <div className="text-[#1E3A5F]/70">{p.quantity}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Total paid</div>
-                <div className="text-[#1E3A5F]/70">${(p.total_cost_cents / 100).toFixed(2)}</div>
-              </div>
-              <div>
-                <div className="text-[10px] text-[#1E3A5F]/50 uppercase font-semibold">Per picket</div>
-                <div className="text-[#1E3A5F]/70">${(p.cost_per_picket_cents / 100).toFixed(2)}</div>
-              </div>
-            </div>
-            <p className="text-[11px] text-[#1E3A5F]/40 mt-3">To edit or delete a purchase, use a desktop screen.</p>
-          </div>
+          <PicketPurchaseCard key={p.id} purchase={p} />
         ))}
         {(!purchases || purchases.length === 0) && (
           <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm px-4 py-6 text-center text-sm text-[#1E3A5F]/50">
