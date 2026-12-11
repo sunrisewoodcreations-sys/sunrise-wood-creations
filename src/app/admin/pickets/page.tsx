@@ -5,7 +5,7 @@ import PicketPurchaseRow from "@/components/PicketPurchaseRow";
 import YearlyPicketUsageForm from "@/components/YearlyPicketUsageForm";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { costOfFirstPickets } from "@/lib/yearlyPickets";
-import UndoBuiltPieceButton from "@/components/UndoBuiltPieceButton";
+import PiecesBuiltTable from "@/components/PiecesBuiltTable";
 import StockStatusBadge, { stockStatus } from "@/components/StockStatusBadge";
 
 export default async function PicketsPage() {
@@ -167,34 +167,7 @@ export default async function PicketsPage() {
         <div className="mt-8">
           <h2 className="font-display text-lg text-[#1E3A5F] mb-2">Pieces built</h2>
           <p className="text-xs text-[#1E3A5F]/50 mb-3">Pickets come out of inventory when a piece is built. Each piece keeps the cost of its own pickets.</p>
-          <div className="overflow-x-auto bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
-                  <th className="text-left px-4 py-3">Piece</th>
-                  <th className="text-right px-4 py-3">Pickets</th>
-                  <th className="text-right px-4 py-3">Cost</th>
-                  <th className="text-left px-4 py-3">Status</th>
-                  <th className="text-left px-4 py-3">Built</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {builtUnits.map((u: any) => (
-                  <tr key={u.id} className="border-t border-[#1E3A5F]/10">
-                    <td className="px-4 py-3 text-[#1E3A5F]">{u.products?.name || "Deleted product"}</td>
-                    <td className="px-4 py-3 text-right text-[#1E3A5F]/70">{u.pickets_used || "—"}</td>
-                    <td className="px-4 py-3 text-right text-[#1E3A5F]/70">${(u.cost_cents / 100).toFixed(2)}</td>
-                    <td className="px-4 py-3 text-[#1E3A5F]/70">
-                      {u.order_id ? <Link href={`/admin/orders/${u.order_id}`} className="font-semibold text-[#1E3A5F] hover:underline">For {u.orders?.title || "an order"}</Link> : "On the shelf"}
-                    </td>
-                    <td className="px-4 py-3 text-[#1E3A5F]/50 text-xs font-mono">{new Date(u.built_at).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 text-right">{!u.order_id && <UndoBuiltPieceButton id={u.id} />}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PiecesBuiltTable units={builtUnits} />
         </div>
       )}
 
