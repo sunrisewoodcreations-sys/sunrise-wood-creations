@@ -285,16 +285,12 @@ export async function GET(req: NextRequest) {
   summaryRow("Customers paid (includes sales tax):", `$${grandRevenue.toFixed(2)}`, y); y -= 18;
   summaryRow("Sales tax (6% MI) - goes to the state:", `-$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow("Revenue (without sales tax):", `$${salesBeforeTax.toFixed(2)}`, y); y -= 18;
-  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents]];
+  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents + cedarExtra]];
   const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
   for (const [label, cents] of partLines) {
     if (cents > 0) { page.drawText(`   ${label}`, { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${(cents / 100).toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }
   }
-  if (cedarExtra > 0) {
-    page.drawText(`   Cedar used but not on an order (${yearlyPickets} pickets for the year)`, { x: 40, y, size: 9, font, color: GRAY });
-    page.drawText(`-$${(cedarExtra / 100).toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14;
-  }
-  const otherCost = Math.max(0, grandCost - partsTotal - cedarExtra / 100);
+  const otherCost = Math.max(0, grandCost - partsTotal);
   if (otherCost > 0.004) { page.drawText("   Other product costs", { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${otherCost.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }
   summaryRow("Total costs:", `-$${grandCost.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow("What you actually made (profit):", `$${grandProfit.toFixed(2)}`, y, grandProfit >= 0 ? GREEN : EMBER); y -= 22;
