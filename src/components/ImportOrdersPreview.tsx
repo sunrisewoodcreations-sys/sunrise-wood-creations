@@ -1,0 +1,172 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { parseCsv, parseMoney } from "@/lib/csvParse";
+
+type Parsed = { headers: string[]; rows: Record<string, string>[] };
+
+// Guess which column is which from common names (Wave and other tools).
+const GUESS: Record<string, RegExp> = {
+  number: /invoice\s*(number|#|no\.?)|^number$|^invoice$|^#$/i,
+  customer: /customer|client|bill\s*to/i,
+  date: /invoice\s*date|issue\s*date|^date$|created/i,
+  total: /^(invoice\s*)?total|grand\s*total|^amount$|total\s*amount/i,
+  paid: /amount\s*paid|paid\s*amount|^paid$|payments?\s*received/i,
+  status: /status/i,
+  email: /e-?mail/i,
+  itemName: /product|item|description|name/i,
+  itemQty: /quantity|qty/i,
+  itemPrice: /^price|unit\s*price|rate/i,
+  itemAmount: /amount|line\s*total|total/i
+};
+function guess(headers: string[], key: string): string {
+  const re = GUESS[key];
+  return headers.find(h => re.test(h)) || "";
+}
+
+const INVOICE_FIELDS: [string, string][] = [
+  ["number", "Invoice number"], ["customer", "Customer name"], ["email", "Customer email (optional)"],
+  ["date", "Invoice date"], ["total", "Invoice total"], ["paid", "Amount paid (optional)"], ["status", "Status (optional)"]
+];
+const ITEM_FIELDS: [string, string][] = [
+  ["number", "Invoice number"], ["itemName", "Item / product"], ["itemQty", "Quantity"], ["itemPrice", "Unit price"], ["itemAmount", "Line amount (optional)"]
+];
+
+function FilePick({ label, onParsed }: { label: string; onParsed: (p: Parsed | null, name: string) => void }) {
+  const [name, setName] = useState("");
+  const [err, setErr] = useState("");
+  return (
+    <div className="mb-4">
+      <label className="block text-sm font-semibold text-[#1E3A5F] mb-1">{label}</label>
+      <input
+        type="file"
+        accept=".csv,text/csv"
+        onChange={async e => {
+          const f = e.target.files?.[0];
+          setErr("");
+          if (!f) { setName(""); onParsed(null, ""); return; }
+          if (/\.xlsx?$/i.test(f.name)) { setErr("That's an Excel file. In Wave choose the CSV version of the export, or open it in Excel and Save As → CSV."); onParsed(null, ""); return; }
+          const parsed = parseCsv(await f.text());
+          setName(f.name);
+          onParsed(parsed, f.name);
+        }}
+        className="text-sm"
+      />
+      {name && <div className="text-xs text-[#1E3A5F]/60 mt-1">{name}</div>}
+      {err && <div className="text-xs text-ember mt-1">{err}</div>}
+    </div>
+  );
+}
+
+function Mapper({ fields, headers, map, setMap }: { fields: [string, string][]; headers: string[]; map: Record<string, string>; setMap: (m: Record<string, string>) => void }) {
+  return (
+    <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2 mb-4">
+      {fields.map(([k, label]) => (
+        <label key={k} className="text-xs text-[#1E3A5F]/70">
+          {label}
+          <select value={map[k] || ""} onChange={e => setMap({ ...map, [k]: e.target.value })} className="block w-full border border-[#1E3A5F]/15 rounded-md px-2 py-1.5 text-sm text-[#1E3A5F] mt-0.5">
+            <option value="">— not in file —</option>
+            {headers.map(h => <option key={h} value={h}>{h}</option>)}
+          </select>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export default function ImportOrdersPreview() {
+  const [inv, setInv] = useState<Parsed | null>(null);
+  const [items, setItems] = useState<Parsed | null>(null);
+  const [invMap, setInvMap] = useState<Record<string, string>>({});
+  const [itemMap, setItemMap] = useState<Record<string, string>>({});
+
+  function onInv(p: Parsed | null) {
+    setInv(p);
+    if (p) setInvMap(Object.fromEntries(INVOICE_FIELDS.map(([k]) => [k, guess(p.headers, k)])));
+  }
+  function onItems(p: Parsed | null) {
+    setItems(p);
+    if (p) setItemMap(Object.fromEntries(ITEM_FIELDS.map(([k]) => [k, guess(p.headers, k === "number" ? "number" : k)])));
+  }
+
+  const summary = useMemo(() => {
+    if (!inv) return null;
+    const g = (r: Record<string, string>, k: string) => (invMap[k] ? r[invMap[k]] : "") || "";
+    const itemsBy: Record<string, { name: string; qty: number; price: number | null }[]> = {};
+    if (items && itemMap.number) {
+      for (const r of items.rows) {
+        const n = r[itemMap.number];
+        if (!n) continue;
+        (itemsBy[n] ||= []).push({
+          name: itemMap.itemName ? r[itemMap.itemName] : "",
+          qty: itemMap.itemQty ? (parseMoney(r[itemMap.itemQty]) ?? 1) : 1,
+          price: itemMap.itemPrice ? parseMoney(r[itemMap.itemPrice]) : null
+        });
+      }
+    }
+    const orders = inv.rows.map(r => {
+      const number = g(r, "number");
+      return { number, customer: g(r, "customer"), date: g(r, "date"), total: parseMoney(g(r, "total")), paid: parseMoney(g(r, "paid")), status: g(r, "status"), items: itemsBy[number] || [] };
+    }).filter(o => o.number || o.customer || o.total != null);
+    const customers = new Set(orders.map(o => o.customer.trim().toLowerCase()).filter(Boolean));
+    const sum = orders.reduce((a, o) => a + (o.total || 0), 0);
+    const warnings: string[] = [];
+    const noCustomer = orders.filter(o => !o.customer).length;
+    if (noCustomer) warnings.push(`${noCustomer} invoice(s) have no customer name.`);
+    const noTotal = orders.filter(o => o.total == null).length;
+    if (noTotal) warnings.push(`${noTotal} invoice(s) have no readable total.`);
+    const noDate = orders.filter(o => !o.date).length;
+    if (noDate) warnings.push(`${noDate} invoice(s) have no date.`);
+    if (items && orders.every(o => o.items.length === 0)) warnings.push("None of the items matched an invoice number. Check the invoice number column in both files.");
+    const dupes = orders.length - new Set(orders.map(o => o.number)).size;
+    if (dupes > 0) warnings.push(`${dupes} duplicate invoice number(s).`);
+    return { orders, customers: customers.size, sum, warnings };
+  }, [inv, items, invMap, itemMap]);
+
+  return (
+    <div className="max-w-4xl">
+      <div className="mb-4 bg-amber/10 border border-amber/30 rounded-md px-3 py-2 text-sm text-[#1E3A5F]">
+        This page only checks that your files read correctly. It does not save anything or send any emails yet.
+      </div>
+
+      <FilePick label="1. Invoices file (from Wave)" onParsed={p => onInv(p)} />
+      {inv && <Mapper fields={INVOICE_FIELDS} headers={inv.headers} map={invMap} setMap={setInvMap} />}
+
+      <FilePick label="2. Invoice items file (optional, has each item on each invoice)" onParsed={p => onItems(p)} />
+      {items && <Mapper fields={ITEM_FIELDS} headers={items.headers} map={itemMap} setMap={setItemMap} />}
+
+      {summary && (
+        <div className="mt-6">
+          <div className="grid grid-cols-3 gap-3 mb-4 text-sm">
+            <div className="border border-[#1E3A5F]/10 rounded-lg px-3 py-2 bg-white"><div className="text-xs text-[#1E3A5F]/60">Invoices</div><div className="font-semibold text-[#1E3A5F]">{summary.orders.length}</div></div>
+            <div className="border border-[#1E3A5F]/10 rounded-lg px-3 py-2 bg-white"><div className="text-xs text-[#1E3A5F]/60">Customers</div><div className="font-semibold text-[#1E3A5F]">{summary.customers}</div></div>
+            <div className="border border-[#1E3A5F]/10 rounded-lg px-3 py-2 bg-white"><div className="text-xs text-[#1E3A5F]/60">Total of all invoices</div><div className="font-semibold text-[#1E3A5F]">${summary.sum.toFixed(2)}</div></div>
+          </div>
+          {summary.warnings.length > 0 && (
+            <ul className="mb-4 text-sm text-ember list-disc pl-5">{summary.warnings.map(w => <li key={w}>{w}</li>)}</ul>
+          )}
+          <div className="border border-[#1E3A5F]/10 rounded-lg overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
+                <th className="text-left px-3 py-2">Invoice</th><th className="text-left px-3 py-2">Customer</th><th className="text-left px-3 py-2">Date</th>
+                <th className="text-right px-3 py-2">Total</th><th className="text-left px-3 py-2">Items</th>
+              </tr></thead>
+              <tbody>
+                {summary.orders.slice(0, 15).map((o, i) => (
+                  <tr key={i} className="border-t border-[#1E3A5F]/10 align-top">
+                    <td className="px-3 py-2">{o.number || "—"}</td>
+                    <td className="px-3 py-2">{o.customer || "—"}</td>
+                    <td className="px-3 py-2">{o.date || "—"}</td>
+                    <td className="px-3 py-2 text-right">{o.total != null ? `$${o.total.toFixed(2)}` : "—"}</td>
+                    <td className="px-3 py-2 text-xs text-[#1E3A5F]/70">{o.items.length ? o.items.map(it => `${it.qty} × ${it.name}`).join(", ") : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {summary.orders.length > 15 && <p className="text-xs text-[#1E3A5F]/50 mt-2">Showing the first 15 of {summary.orders.length}.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
