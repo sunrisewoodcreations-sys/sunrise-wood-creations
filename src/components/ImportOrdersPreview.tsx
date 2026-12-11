@@ -11,7 +11,7 @@ const GUESS: Record<string, RegExp> = {
   customer: /customer|client|bill\s*to/i,
   date: /invoice\s*date|issue\s*date|^date$|created/i,
   total: /^(invoice\s*)?total|grand\s*total|^amount$|total\s*amount/i,
-  paid: /amount\s*paid|paid\s*amount|^paid$|payments?\s*received/i,
+  paid: /amount\s*paid|paid\s*amount|^(invoice\s*)?paid$|payments?\s*received/i,
   status: /status/i,
   email: /e-?mail/i,
   itemName: /product|item|description|name/i,
