@@ -127,3 +127,31 @@ export async function undoShelfUnit(admin: Admin, unitId: string): Promise<boole
   }
   return true;
 }
+
+// Deletes a built piece that is attached to an order and gives its pickets back to
+// the pallet(s) they came from. The shelf count is not touched (it was never on the shelf).
+export async function discardUnitsOfOrder(admin: Admin, orderId: string): Promise<number> {
+  const { data: units } = await admin.from("built_units").select("id, allocations").eq("order_id", orderId);
+  let n = 0;
+  for (const u of (units || []) as any[]) {
+    for (const a of (u.allocations || []) as { purchase_id: string; quantity: number }[]) {
+      const { data: p } = await admin.from("picket_purchases").select("remaining_quantity, quantity").eq("id", a.purchase_id).maybeSingle();
+      if (!p) continue;
+      const back = Math.min((p as any).quantity, (p as any).remaining_quantity + a.quantity);
+      await admin.from("picket_purchases").update({ remaining_quantity: back }).eq("id", a.purchase_id);
+    }
+    await admin.from("built_units").delete().eq("id", u.id);
+    n++;
+  }
+  return n;
+}
+
+// Finds the order line a piece of this product belongs to (a line with that product,
+// or the order itself for older single-product orders).
+export async function findLineForProduct(admin: Admin, orderId: string, productId: string): Promise<Line | null> {
+  const { data: it } = await admin.from("order_items").select("id").eq("order_id", orderId).eq("product_id", productId).order("created_at", { ascending: true }).limit(1).maybeSingle();
+  if (it) return { kind: "item", id: (it as any).id, product_id: productId };
+  const { data: o } = await admin.from("orders").select("id").eq("id", orderId).eq("product_id", productId).maybeSingle();
+  if (o) return { kind: "order", id: (o as any).id, product_id: productId };
+  return null;
+}

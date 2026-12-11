@@ -8,7 +8,7 @@ export type PendingBatch = {
   id: string;
   name: string;
   createdAt: string;
-  items: { productId: string; name: string; quantity: number; added?: number; orderId?: string; customerName?: string; orderTitle?: string }[];
+  items: { productId: string; name: string; quantity: number; added?: number; orderId?: string; customerName?: string; orderTitle?: string; historical?: boolean }[];
 };
 
 function Batch({ batch }: { batch: PendingBatch }) {
@@ -71,7 +71,7 @@ function Batch({ batch }: { batch: PendingBatch }) {
                 <span className="text-sm text-walnut">
                   {i.name}{i.quantity > 1 ? ` — #${u + 1} of ${i.quantity}` : ""}
                   {i.orderId ? (
-                    <> · for <Link href={`/admin/orders/${i.orderId}`} className="font-semibold underline">{i.customerName || i.orderTitle || "this order"}</Link></>
+                    <> · for <Link href={`/admin/orders/${i.orderId}`} className="font-semibold underline">{i.customerName || i.orderTitle || "this order"}</Link>{i.historical && <span className="text-walnut/60"> (older order: only updates its pickets and cost)</span>}</>
                   ) : (
                     <span className="text-walnut/60"> · stock (goes to the oldest waiting order)</span>
                   )}

@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { markOldestWaitingOrderReady, giveBuiltUnitToOrder } from "@/lib/inventoryFulfillment";
-import { recordBuiltUnit } from "@/lib/builtUnits";
+import { recordBuiltUnit, assignUnitToLine, findLineForProduct } from "@/lib/builtUnits";
 import { buildPicketPlan, cedarBoardsNeeded } from "@/lib/picketPlan";
 
-type Item = { productId: string; name: string; quantity: number; added?: number; orderId?: string };
+type Item = { productId: string; name: string; quantity: number; added?: number; orderId?: string; historical?: boolean };
 
 // POST { action: "add", productId }
 //   Adds ONE unit of a product to stock (logged in product_stock_adjustments),
@@ -81,7 +81,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   let toOrder = false;
 
   try {
-    if (target) {
+    if (target && items[idx].historical) {
+      // An older order being re-costed: the piece's pickets and cost go on that order's
+      // line. No shelf stock change, no status change and no customer email.
+      const line = await findLineForProduct(admin, target, productId);
+      if (line) { await assignUnitToLine(admin, unit, target, line); toOrder = true; }
+    } else if (target) {
       // Built for a specific customer: it goes straight to THEIR order (shelf
       // stock doesn't change). Their order turns Ready once every piece is in.
       const r = await giveBuiltUnitToOrder(admin, target, productId, unit);
