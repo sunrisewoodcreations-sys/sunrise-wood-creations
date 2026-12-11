@@ -2,6 +2,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import AddPicketPurchaseForm from "@/components/AddPicketPurchaseForm";
 import PicketPurchaseRow from "@/components/PicketPurchaseRow";
+import YearlyPicketUsageForm from "@/components/YearlyPicketUsageForm";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { costOfFirstPickets } from "@/lib/yearlyPickets";
 import StockStatusBadge, { stockStatus } from "@/components/StockStatusBadge";
 
 export default async function PicketsPage() {
@@ -25,6 +28,13 @@ export default async function PicketsPage() {
       .order("built_at", { ascending: false })
       .limit(30)
   ]);
+
+  const thisYear = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric" }).format(new Date()));
+  const { data: yearRow } = await supabase.from("yearly_picket_usage").select("pickets_used").eq("year", thisYear).maybeSingle();
+  const totalBought = (purchases || []).reduce((s: number, p: any) => s + (p.quantity || 0), 0);
+  const { data: planterLines } = await supabase.from("order_items").select("pickets_used").eq("product_type", "planter");
+  const onOrders = (planterLines || []).reduce((s: number, r: any) => s + (r.pickets_used || 0), 0);
+  const yearCost = yearRow?.pickets_used != null ? await costOfFirstPickets(createAdminClient(), yearRow.pickets_used) : null;
 
   const totalRemaining = (purchases || []).reduce((s: number, p: any) => s + p.remaining_quantity, 0);
   const totalValueRemainingCents = (purchases || []).reduce((s: number, p: any) => s + (p.quantity > 0 ? (p.remaining_quantity / p.quantity) * p.total_cost_cents : p.remaining_quantity * p.cost_per_picket_cents), 0);
@@ -53,6 +63,15 @@ export default async function PicketsPage() {
       <p className="text-sm text-[#1E3A5F]/60 mb-6">
         For planter box materials only. Log each pallet as you buy it — usage gets costed oldest-pallet-first automatically.
       </p>
+
+      <YearlyPicketUsageForm
+        year={thisYear}
+        initialUsed={yearRow?.pickets_used ?? null}
+        totalBought={totalBought}
+        onOrders={onOrders}
+        costOfUsedCents={yearCost ? yearCost.costCents : null}
+        short={yearCost ? yearCost.short : 0}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
         <div className={`bg-white border-2 rounded-xl shadow-sm p-5 ${CARD_BORDER[picketStatus]}`}>

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getYearlyCedar } from "@/lib/yearlyPickets";
 
 const SALES_TAX_RATE = 0.06;
 
@@ -43,17 +45,17 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
   });
 
   if (orderIds.length === 0) {
-    return { revenue: 0, cost: 0, profit: 0, materialsCost: 0, picketsUsed: 0 };
+    return { revenue: 0, cost: 0, profit: 0, materialsCost: 0, picketsUsed: 0, cedarCents: 0 };
   }
 
   const { data: orders } = await supabase
     .from("orders")
-    .select("id, quantity, price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
+    .select("id, product_type, quantity, price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
     .in("id", orderIds);
 
   const { data: items } = await supabase
     .from("order_items")
-    .select("order_id, quantity, unit_price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
+    .select("order_id, product_type, quantity, unit_price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
     .in("order_id", orderIds);
 
   const orderIdsWithItems = new Set((items || []).map((it: any) => it.order_id));
@@ -62,6 +64,7 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
 
   let revenueCents = 0;
   let costCents = 0;
+  let cedarCents = 0;
 
   (items || []).forEach((it: any) => {
     revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
@@ -69,6 +72,7 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
     if (it.material_cost_cents != null) {
       costCents += it.material_cost_cents;
       materialsCostCents += it.material_cost_cents;
+      if (it.product_type === "planter") cedarCents += it.material_cost_cents;
     } else {
       costCents += (it.products?.cost_cents || 0) * (it.quantity || 1);
     }
@@ -81,6 +85,7 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
     if (o.material_cost_cents != null) {
       costCents += o.material_cost_cents;
       materialsCostCents += o.material_cost_cents;
+      if (o.product_type === "planter") cedarCents += o.material_cost_cents;
     } else {
       costCents += (o.products?.cost_cents || 0) * (o.quantity || 1);
     }
@@ -92,7 +97,8 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
     // Profit excludes the 6% sales tax (prices are tax-inclusive)
     profit: (revenueCents / (1 + SALES_TAX_RATE) - costCents) / 100,
     materialsCost: materialsCostCents / 100,
-    picketsUsed
+    picketsUsed,
+    cedarCents
   };
 }
 
@@ -124,6 +130,18 @@ export default async function ReportsPage() {
     getPeriodTotals(supabase, quarterStart, now),
     getPeriodTotals(supabase, yearStart, now)
   ]);
+
+  // Whole-year picket total from the Pickets page: add the cedar not already on an order.
+  let yearCedarExtra = 0;
+  try {
+    const yc = await getYearlyCedar(createAdminClient(), year, yearTotals.cedarCents);
+    if (yc) yearCedarExtra = yc.extraCents / 100;
+  } catch {}
+  if (yearCedarExtra > 0) {
+    yearTotals.cost += yearCedarExtra;
+    yearTotals.profit -= yearCedarExtra;
+    yearTotals.materialsCost += yearCedarExtra;
+  }
 
   function taxFigures(totals: { revenue: number; profit: number }) {
     const salesTax = totals.revenue - totals.revenue / (1 + SALES_TAX_RATE);
