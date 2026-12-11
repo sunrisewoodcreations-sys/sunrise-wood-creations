@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
 import CutListGenerator from "@/components/CutListGenerator";
-import RegenerateOrderCutList from "@/components/RegenerateOrderCutList";
 
 function easternDateParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -129,23 +128,7 @@ export default async function CutListPage() {
   // stock) means it doesn't belong on the cut list at all.
   Object.keys(jobsByDate).forEach(d => { jobsByDate[d] = jobsByDate[d].filter(j => j.quantity > 0); });
 
-  // Every real order with a planter line (any status, old ones included) for "redo an older order".
-  const { data: planterOrderRows } = await supabase
-    .from("orders")
-    .select("id, title, order_number, order_year, created_at, product_type, is_demo, profiles:customer_id(full_name), order_items(title, product_type)")
-    .eq("is_demo", false)
-    .order("created_at", { ascending: false })
-    .limit(400);
-  const oldOrderOptions = (planterOrderRows || [])
-    .filter((o: any) => o.product_type === "planter" || (o.order_items || []).some((it: any) => it.product_type === "planter" || /planter/i.test(it.title || "")))
-    .map((o: any) => ({
-      id: o.id,
-      label: `#${o.order_year ?? ""}-${o.order_number ?? ""} · ${o.profiles?.full_name || o.title} · ${new Date(o.created_at).toLocaleDateString("en-US", { timeZone: "America/New_York" })}`
-    }));
-
   return (
-    <>
-    <RegenerateOrderCutList orders={oldOrderOptions} />
     <CutListGenerator
       jobsByDate={jobsByDate}
       todayStr={todayStr}
@@ -155,6 +138,5 @@ export default async function CutListPage() {
       tomorrowJobs={buildJobs(tomorrowStr).filter(j => j.quantity > 0)}
       savedCutLists={savedCutLists || []}
     />
-    </>
   );
 }
