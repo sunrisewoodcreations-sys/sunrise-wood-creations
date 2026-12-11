@@ -153,7 +153,17 @@ export default function ImportOrdersPreview() {
         });
       }
     }
-    const orders = inv.rows.map(r => {
+    // Wave adds an extra row when an invoice was paid in more than one payment.
+    // Those extra rows have an invoice number but no total, so they are not new invoices.
+    const seenNumbers = new Set<string>();
+    const invRows = inv.rows.filter(r => {
+      const num = g(r, "number");
+      const hasTotal = parseMoney(g(r, "total")) != null;
+      if (num && seenNumbers.has(num) && !hasTotal) return false;
+      if (num) seenNumbers.add(num);
+      return true;
+    });
+    const orders = invRows.map(r => {
       const number = g(r, "number");
       return { number, customer: g(r, "customer"), date: g(r, "date"), total: parseMoney(g(r, "total")), paid: parseMoney(g(r, "paid")), status: g(r, "status"), items: itemsBy[number] || [] };
     }).filter(o => o.number || o.customer || o.total != null);
