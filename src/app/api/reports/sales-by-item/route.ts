@@ -3,7 +3,6 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sumCostParts } from "@/lib/costBreakdown";
-import { getYearlyCedar } from "@/lib/yearlyPickets";
 
 const SALES_TAX_RATE = 0.06; // Michigan
 
@@ -235,18 +234,7 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => b.revenue - a.revenue);
 
   const grandRevenue = rows.reduce((sum, r) => sum + r.revenue, 0);
-  // Whole-year picket total (entered on the Pickets page): for the yearly and all-time
-  // reports, add the cedar that isn't already on an order.
-  const trackedParts = sumCostParts(itemRows || [], ordersInRange || []);
-  let cedarExtra = 0;
-  let yearlyPickets: number | null = null;
-  if (period === "this_year" || period === "lifetime") {
-    try {
-      const yc = await getYearlyCedar(admin, easternDateParts(new Date()).year, trackedParts.cedarCents);
-      if (yc) { cedarExtra = yc.extraCents; yearlyPickets = yc.pickets; }
-    } catch (e) { console.error("Yearly cedar failed:", e); }
-  }
-  const grandCost = rows.reduce((sum, r) => sum + r.cost, 0) + cedarExtra / 100;
+  const grandCost = rows.reduce((sum, r) => sum + r.cost, 0);
   const grandNet = rows.reduce((sum, r) => sum + r.net, 0); // revenue without sales tax
   const grandProfit = grandNet - grandCost; // excludes sales tax
   const grandQty = rows.reduce((sum, r) => sum + r.qty, 0);
@@ -312,7 +300,7 @@ export async function GET(req: NextRequest) {
   summaryRow("Customers paid (includes sales tax):", `$${grandRevenue.toFixed(2)}`, y); y -= 18;
   summaryRow("Sales tax (6% MI) - goes to the state:", `-$${salesTaxOwed.toFixed(2)}`, y, EMBER); y -= 18;
   summaryRow("Revenue (without sales tax):", `$${salesBeforeTax.toFixed(2)}`, y); y -= 18;
-  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents + cedarExtra]];
+  const partLines: [string, number][] = [["Tops", parts.topCents], ["Frames", parts.frameCents], ["Bags", parts.bagsCents], ["Design fee", parts.designCents], ["Cedar", parts.cedarCents]];
   const partsTotal = partLines.reduce((s2, [, c]) => s2 + c, 0) / 100;
   for (const [label, cents] of partLines) {
     if (cents > 0) { page.drawText(`   ${label}`, { x: 40, y, size: 9, font, color: GRAY }); page.drawText(`-$${(cents / 100).toFixed(2)}`, { x: col.profit, y, size: 9, font, color: GRAY }); y -= 14; }

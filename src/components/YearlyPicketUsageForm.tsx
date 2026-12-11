@@ -29,7 +29,7 @@ export default function YearlyPicketUsageForm({ year, initialUsed, totalBought, 
     <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5 mb-6">
       <div className="text-xs font-semibold text-[#1E3A5F]/50 uppercase tracking-wide mb-1">Pickets used in {year} (whole year)</div>
       <p className="text-sm text-[#1E3A5F]/60 mb-3">
-        Enter the total you used this year, even if not every order shows it. Reports for the year and all-time add the cedar that isn't already on an order, priced oldest pallet first.
+        Enter the total you used this year, even if not every order shows it. This is for your own tracking. Reports only count the wood in what you actually sold.
       </p>
 
       <div className="text-sm text-[#1E3A5F] mb-3">

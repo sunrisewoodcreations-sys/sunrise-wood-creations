@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getYearlyCedar } from "@/lib/yearlyPickets";
 
 const SALES_TAX_RATE = 0.06;
 
@@ -159,18 +158,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     getPeriodTotals(supabase, yearStart, now),
     customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
   ]);
-
-  // Whole-year picket total from the Pickets page: add the cedar not already on an order.
-  let yearCedarExtra = 0;
-  try {
-    const yc = await getYearlyCedar(createAdminClient(), year, yearTotals.cedarCents);
-    if (yc) yearCedarExtra = yc.extraCents / 100;
-  } catch {}
-  if (yearCedarExtra > 0) {
-    yearTotals.cost += yearCedarExtra;
-    yearTotals.profit -= yearCedarExtra;
-    yearTotals.materialsCost += yearCedarExtra;
-  }
 
   function taxFigures(totals: { revenue: number; exempt: number; profit: number }) {
     const salesTax = (totals.revenue - totals.exempt) - (totals.revenue - totals.exempt) / (1 + SALES_TAX_RATE);

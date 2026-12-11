@@ -1,4 +1,3 @@
-import RegenerateCutListButton from "@/components/RegenerateCutListButton";
 import Link from "next/link";
 import { proofViewedLabel } from "@/lib/proofViews";
 import { invoiceDownloadUrl } from "@/lib/invoiceNames";
@@ -224,8 +223,6 @@ export default async function AdminOrderDetailPage({ params }: { params: { id: s
             <p className="text-xs text-[#1E3A5F]/50 mt-1">{cornholeCostCents > 0 ? "Adds up the top, frame, bags and design fee from the parts cost box above." : "Fill in the parts cost box above and save, and the cost shows here."}</p>
           </div>
         )}
-
-        {(planterUsage || (orderItems || []).some((it: any) => /planter/i.test(it.title || ""))) && <RegenerateCutListButton orderId={order.id} />}
 
         {planterUsage && (
           <div className="mb-4 border border-[#1E3A5F]/10 rounded-lg bg-white px-4 py-3 text-sm text-[#1E3A5F]">
