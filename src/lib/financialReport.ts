@@ -126,7 +126,7 @@ export function getPreviousPeriod(frequency: Frequency, now: Date): { start: Dat
 
 async function buildFinancialReportPdf(opts: {
   periodLabel: string;
-  rows: { name: string; qty: number; revenue: number; cost: number; profit: number }[];
+  rows: { name: string; qty: number; revenue: number; net?: number; cost: number; profit: number }[];
   totalRevenue: number;
   totalCost: number;
   totalMaterialsCost: number;
@@ -169,7 +169,7 @@ async function buildFinancialReportPdf(opts: {
     if (y < 380) break; // single-page cap; long histories should use the Reports tab instead
     page.drawText(row.name.slice(0, 40), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
-    page.drawText(`$${(row.revenue / (1 + SALES_TAX_RATE)).toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
+    page.drawText(`$${(row.net ?? row.revenue / (1 + SALES_TAX_RATE)).toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.cost.toFixed(2)}`, { x: col.cost, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.profit.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: row.profit >= 0 ? GREEN : EMBER });
     y -= 16;
@@ -255,7 +255,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   const { data: itemRows } = orderIds.length > 0
     ? await admin
         .from("order_items")
-        .select("order_id, title, product_type, quantity, unit_price_cents, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
+        .select("order_id, title, product_type, quantity, unit_price_cents, tax_exempt, product_id, material_cost_cents, top_cost_cents, frame_cost_cents, bags_cost_cents, design_cost_cents, products:product_id(name, cost_cents)")
         .in("order_id", orderIds)
     : { data: [] as any[] };
 
@@ -267,13 +267,14 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   const totalMaterialsCostCents = (itemRows || []).reduce((s: number, it: any) => s + (it.material_cost_cents || 0), 0)
     + (ordersInRange || []).filter((o: any) => !orderIdsWithItems.has(o.id)).reduce((s: number, o: any) => s + (o.material_cost_cents || 0), 0);
 
-  const totals: Record<string, { qty: number; revenueCents: number; costCents: number }> = {};
+  const totals: Record<string, { qty: number; revenueCents: number; exemptCents: number; costCents: number }> = {};
 
   (itemRows || []).forEach((it: any) => {
     const key = it.products?.name || it.title || "Untitled";
-    if (!totals[key]) totals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
+    if (!totals[key]) totals[key] = { qty: 0, revenueCents: 0, exemptCents: 0, costCents: 0 };
     totals[key].qty += it.quantity || 1;
     totals[key].revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
+    if (it.tax_exempt) totals[key].exemptCents += (it.unit_price_cents || 0) * (it.quantity || 1);
 
     if (it.material_cost_cents != null) {
       totals[key].costCents += it.material_cost_cents;
@@ -285,7 +286,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   (ordersInRange || []).forEach((o: any) => {
     if (orderIdsWithItems.has(o.id)) return;
     const key = o.products?.name || o.title || "Untitled";
-    if (!totals[key]) totals[key] = { qty: 0, revenueCents: 0, costCents: 0 };
+    if (!totals[key]) totals[key] = { qty: 0, revenueCents: 0, exemptCents: 0, costCents: 0 };
     totals[key].qty += o.quantity || 1;
     totals[key].revenueCents += o.price_cents || 0;
 
@@ -301,16 +302,18 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
       name,
       qty: v.qty,
       revenue: v.revenueCents / 100,
+      net: ((v.revenueCents - v.exemptCents) / (1 + SALES_TAX_RATE) + v.exemptCents) / 100,
       cost: v.costCents / 100,
-      profit: (v.revenueCents / (1 + SALES_TAX_RATE) - v.costCents) / 100
+      profit: ((v.revenueCents - v.exemptCents) / (1 + SALES_TAX_RATE) + v.exemptCents - v.costCents) / 100
     }))
     .sort((a, b) => b.revenue - a.revenue);
 
   const totalRevenue = rows.reduce((s, r) => s + r.revenue, 0);
   const totalCost = rows.reduce((s, r) => s + r.cost, 0);
-  const totalProfit = totalRevenue / (1 + SALES_TAX_RATE) - totalCost; // excludes sales tax
+  const totalNet = rows.reduce((s, r) => s + r.net, 0);
+  const totalProfit = totalNet - totalCost; // excludes sales tax
   const totalMaterialsCost = totalMaterialsCostCents / 100;
-  const salesTaxOwed = totalRevenue - totalRevenue / (1 + SALES_TAX_RATE);
+  const salesTaxOwed = totalRevenue - totalNet;
   const michiganPercent = Number(settings.michigan_income_tax_percent) || 4.25;
   const federalPercent = Number(settings.federal_income_tax_percent) || 15.3;
   const michiganIncomeTaxOwed = totalProfit > 0 ? totalProfit * (michiganPercent / 100) : 0;
