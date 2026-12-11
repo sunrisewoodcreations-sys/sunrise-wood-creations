@@ -17,7 +17,14 @@ const GUESS: Record<string, RegExp> = {
   itemName: /product|item|description|name/i,
   itemQty: /quantity|qty/i,
   itemPrice: /^price|unit\s*price|rate/i,
-  itemAmount: /amount|line\s*total|total/i
+  itemAmount: /amount|line\s*total|total/i,
+  cName: /customer\s*name|^name$|^customer$|display\s*name|company/i,
+  cEmail: /e-?mail/i,
+  cPhone: /phone|mobile|cell|tel/i,
+  cAddress: /^address|address\s*line\s*1|street|^address$/i,
+  cCity: /city|town/i,
+  cState: /state|province/i,
+  cZip: /zip|postal/i
 };
 function guess(headers: string[], key: string): string {
   const re = GUESS[key];
@@ -30,6 +37,11 @@ const INVOICE_FIELDS: [string, string][] = [
 ];
 const ITEM_FIELDS: [string, string][] = [
   ["number", "Invoice number"], ["itemName", "Item / product"], ["itemQty", "Quantity"], ["itemPrice", "Unit price"], ["itemAmount", "Line amount (optional)"]
+];
+
+const CUSTOMER_FIELDS: [string, string][] = [
+  ["cName", "Customer name"], ["cEmail", "Email (optional)"], ["cPhone", "Phone (optional)"],
+  ["cAddress", "Street address (optional)"], ["cCity", "City (optional)"], ["cState", "State (optional)"], ["cZip", "ZIP (optional)"]
 ];
 
 function FilePick({ label, onParsed }: { label: string; onParsed: (p: Parsed | null, name: string) => void }) {
@@ -79,6 +91,8 @@ export default function ImportOrdersPreview() {
   const [items, setItems] = useState<Parsed | null>(null);
   const [invMap, setInvMap] = useState<Record<string, string>>({});
   const [itemMap, setItemMap] = useState<Record<string, string>>({});
+  const [cust, setCust] = useState<Parsed | null>(null);
+  const [custMap, setCustMap] = useState<Record<string, string>>({});
 
   function onInv(p: Parsed | null) {
     setInv(p);
@@ -88,6 +102,37 @@ export default function ImportOrdersPreview() {
     setItems(p);
     if (p) setItemMap(Object.fromEntries(ITEM_FIELDS.map(([k]) => [k, guess(p.headers, k === "number" ? "number" : k)])));
   }
+
+  function onCust(p: Parsed | null) {
+    setCust(p);
+    if (p) setCustMap(Object.fromEntries(CUSTOMER_FIELDS.map(([k]) => [k, guess(p.headers, k)])));
+  }
+
+  const custSummary = useMemo(() => {
+    if (!cust || !custMap.cName) return null;
+    const rows = cust.rows.map(r => ({
+      name: (r[custMap.cName] || "").trim(),
+      email: custMap.cEmail ? (r[custMap.cEmail] || "").trim() : "",
+      phone: custMap.cPhone ? (r[custMap.cPhone] || "").trim() : "",
+      address: [custMap.cAddress, custMap.cCity, custMap.cState, custMap.cZip].map(k => (k ? (r[k] || "").trim() : "")).filter(Boolean).join(", ")
+    })).filter(c => c.name);
+    const nameCount: Record<string, number> = {};
+    rows.forEach(c => { const k = c.name.toLowerCase(); nameCount[k] = (nameCount[k] || 0) + 1; });
+    const emailCount: Record<string, number> = {};
+    rows.forEach(c => { if (c.email) { const k = c.email.toLowerCase(); emailCount[k] = (emailCount[k] || 0) + 1; } });
+    const dupNames = Object.values(nameCount).filter(n => n > 1).length;
+    const dupEmails = Object.values(emailCount).filter(n => n > 1).length;
+    const invNames = new Set((inv?.rows || []).map(r => (invMap.customer ? r[invMap.customer] : "").trim().toLowerCase()).filter(Boolean));
+    const known = new Set(rows.map(c => c.name.toLowerCase()));
+    const invoiceOnly = Array.from(invNames).filter(n => !known.has(n)).length;
+    return {
+      rows,
+      withEmail: rows.filter(c => c.email).length,
+      withPhone: rows.filter(c => c.phone).length,
+      withAddress: rows.filter(c => c.address).length,
+      dupNames, dupEmails, invoiceOnly: inv ? invoiceOnly : null
+    };
+  }, [cust, custMap, inv, invMap]);
 
   const summary = useMemo(() => {
     if (!inv) return null;
@@ -132,7 +177,41 @@ export default function ImportOrdersPreview() {
       <FilePick label="1. Invoices file (from Wave)" onParsed={p => onInv(p)} />
       {inv && <Mapper fields={INVOICE_FIELDS} headers={inv.headers} map={invMap} setMap={setInvMap} />}
 
-      <FilePick label="2. Invoice items file (optional, has each item on each invoice)" onParsed={p => onItems(p)} />
+      <FilePick label="2. Customers file (from Wave, optional)" onParsed={p => onCust(p)} />
+      {cust && <Mapper fields={CUSTOMER_FIELDS} headers={cust.headers} map={custMap} setMap={setCustMap} />}
+      {custSummary && (
+        <div className="mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3 text-sm">
+            {[["Customers", custSummary.rows.length], ["With email", custSummary.withEmail], ["With phone", custSummary.withPhone], ["With address", custSummary.withAddress]].map(([l, v]) => (
+              <div key={String(l)} className="border border-[#1E3A5F]/10 rounded-lg px-3 py-2 bg-white"><div className="text-xs text-[#1E3A5F]/60">{l}</div><div className="font-semibold text-[#1E3A5F]">{v}</div></div>
+            ))}
+          </div>
+          {(custSummary.dupNames > 0 || custSummary.dupEmails > 0 || (custSummary.invoiceOnly ?? 0) > 0) && (
+            <ul className="mb-3 text-sm text-ember list-disc pl-5">
+              {custSummary.dupNames > 0 && <li>{custSummary.dupNames} name(s) appear more than once.</li>}
+              {custSummary.dupEmails > 0 && <li>{custSummary.dupEmails} email(s) are used by more than one customer.</li>}
+              {(custSummary.invoiceOnly ?? 0) > 0 && <li>{custSummary.invoiceOnly} customer name(s) on invoices aren't in the customers file.</li>}
+            </ul>
+          )}
+          <div className="border border-[#1E3A5F]/10 rounded-lg overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
+                <th className="text-left px-3 py-2">Name</th><th className="text-left px-3 py-2">Email</th><th className="text-left px-3 py-2">Phone</th><th className="text-left px-3 py-2">Address</th>
+              </tr></thead>
+              <tbody>
+                {custSummary.rows.slice(0, 10).map((c, i) => (
+                  <tr key={i} className="border-t border-[#1E3A5F]/10">
+                    <td className="px-3 py-2">{c.name}</td><td className="px-3 py-2">{c.email || "—"}</td><td className="px-3 py-2">{c.phone || "—"}</td><td className="px-3 py-2 text-xs">{c.address || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {custSummary.rows.length > 10 && <p className="text-xs text-[#1E3A5F]/50 mt-2">Showing the first 10 of {custSummary.rows.length}.</p>}
+        </div>
+      )}
+
+      <FilePick label="3. Invoice items file (optional, has each item on each invoice)" onParsed={p => onItems(p)} />
       {items && <Mapper fields={ITEM_FIELDS} headers={items.headers} map={itemMap} setMap={setItemMap} />}
 
       {summary && (
