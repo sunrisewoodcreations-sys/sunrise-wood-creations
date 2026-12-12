@@ -195,3 +195,20 @@ export async function availablePickets(admin: ReturnType<typeof createAdminClien
   const { data } = await admin.from("picket_purchases").select("remaining_quantity");
   return (data || []).reduce((s: number, p: any) => s + (p.remaining_quantity || 0), 0);
 }
+
+// Gives pickets back to the pallets, newest pallet first (the reverse of how they were taken).
+export async function returnPicketsNewestFirst(admin: ReturnType<typeof createAdminClient>, n: number) {
+  let left = n;
+  const { data } = await admin.from("picket_purchases").select("id, quantity, remaining_quantity")
+    .order("purchased_at", { ascending: false }).order("created_at", { ascending: false });
+  for (const p of (data || []) as any[]) {
+    if (left <= 0) break;
+    const room = p.quantity - p.remaining_quantity;
+    if (room <= 0) continue;
+    const give = Math.min(room, left);
+    await admin.from("picket_purchases").update({ remaining_quantity: p.remaining_quantity + give }).eq("id", p.id);
+    left -= give;
+  }
+  await syncProductCosts(admin);
+  await checkPicketLowAlert(admin);
+}
