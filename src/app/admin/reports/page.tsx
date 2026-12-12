@@ -124,6 +124,30 @@ function SummaryBox({ label, value, color }: { label: string; value: string; col
   );
 }
 
+function PeriodBoxes({ title, totals, tax, picketsLabel, michiganPercent, federalPercent, note }: {
+  title: string;
+  totals: { revenue: number; exempt: number; profit: number; picketsUsed: number; materialsCost: number };
+  tax: { salesTax: number; michiganTax: number; federalTax: number; takeHome: number };
+  picketsLabel: string; michiganPercent: number; federalPercent: number; note?: string;
+}) {
+  return (
+    <div className="mb-6">
+      <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{title}</h2>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <SummaryBox label="Revenue (without sales tax)" value={`$${(totals.revenue - tax.salesTax).toFixed(2)}`} />
+        <SummaryBox label="What you actually made (profit)" value={`$${totals.profit.toFixed(2)}`} color={totals.profit >= 0 ? "text-sage" : "text-ember"} />
+        <SummaryBox label={picketsLabel} value={`${totals.picketsUsed}`} />
+        <SummaryBox label="Materials & parts cost" value={`-$${totals.materialsCost.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Sales tax owed (6% MI)" value={`$${tax.salesTax.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${tax.michiganTax.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${tax.federalTax.toFixed(2)}`} color="text-ember" />
+        <SummaryBox label="Take-home (after all tax)" value={`$${tax.takeHome.toFixed(2)}`} color={tax.takeHome >= 0 ? "text-sage" : "text-ember"} />
+      </div>
+      {note && <p className="text-xs text-ember mt-2">{note}</p>}
+    </div>
+  );
+}
+
 export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string } }) {
   const supabase = createClient();
 
@@ -155,10 +179,15 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     }
   }
 
-  const [quarterTotals, yearTotals, customTotals] = await Promise.all([
-    getPeriodTotals(supabase, quarterStart, now),
+  // Q1..Q4 of this year, and all of last year.
+  const qStarts = [0, 1, 2, 3].map(q => easternMidnightUtc(year, q * 3 + 1, 1));
+  const qEnds = [0, 1, 2, 3].map(q => (q === 3 ? easternMidnightUtc(year + 1, 1, 1) : easternMidnightUtc(year, (q + 1) * 3 + 1, 1)));
+  const lastYearStart = easternMidnightUtc(year - 1, 1, 1);
+  const [quarterTotalsAll, yearTotals, customTotals, lastYearTotals] = await Promise.all([
+    Promise.all(qStarts.map((st, i) => (st > now ? Promise.resolve(null) : getPeriodTotals(supabase, st, qEnds[i])))),
     getPeriodTotals(supabase, yearStart, now),
-    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
+    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
+    getPeriodTotals(supabase, lastYearStart, yearStart)
   ]);
 
   // Your whole-year picket total (Pickets page): count its cost, and the pickets themselves,
@@ -175,6 +204,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       if (yc.short > 0) yearPicketsNote = `${yc.short} of your ${yc.pickets} pickets are more than the pallets you've logged, so they're priced at your average cost per picket.`;
     }
   } catch (e) { console.error("Yearly pickets failed:", e); }
+  let lastYearNote = "";
+  try {
+    const lc = await getYearlyCedar(createAdminClient(), year - 1, lastYearTotals.cedarCents);
+    if (lc) {
+      const extra = lc.extraCents / 100;
+      lastYearTotals.cost += extra;
+      lastYearTotals.profit -= extra;
+      lastYearTotals.materialsCost += extra;
+      lastYearTotals.picketsUsed = Math.max(lastYearTotals.picketsUsed, lc.pickets);
+    }
+  } catch (e) { console.error("Last year pickets failed:", e); }
 
   function taxFigures(totals: { revenue: number; exempt: number; profit: number }) {
     const salesTax = (totals.revenue - totals.exempt) - (totals.revenue - totals.exempt) / (1 + SALES_TAX_RATE);
@@ -184,8 +224,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     return { salesTax, michiganTax, federalTax, takeHome };
   }
 
-  const quarterTax = taxFigures(quarterTotals);
-  const yearTax = taxFigures(yearTotals);
   const customTax = customTotals ? taxFigures(customTotals) : null;
   const customQs = fromP && toP ? `period=custom&from=${searchParams.from}&to=${searchParams.to}` : "";
   const fmtYmd = (p: { y: number; m: number; d: number }) => new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -210,6 +248,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <p className="text-sm text-[#1E3A5F]/60 mb-6">
         Based on orders actually picked up, dated by when they were picked up — same rule used everywhere else.
       </p>
+
+      <PeriodBoxes title={`Year to date (${year})`} totals={yearTotals} tax={taxFigures(yearTotals)} picketsLabel="Pickets used (year)" michiganPercent={michiganPercent} federalPercent={federalPercent} note={yearPicketsNote} />
+      {quarterTotalsAll.map((qt, i) => qt ? (
+        <PeriodBoxes key={i} title={`Q${i + 1} ${year}`} totals={qt} tax={taxFigures(qt)} picketsLabel="Pickets on sold orders" michiganPercent={michiganPercent} federalPercent={federalPercent} />
+      ) : (
+        <div key={i} className="mb-6">
+          <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Q{i + 1} {year}</h2>
+          <p className="text-sm text-[#1E3A5F]/40">Hasn't started yet.</p>
+        </div>
+      ))}
+      <PeriodBoxes title={`Last year (${year - 1})`} totals={lastYearTotals} tax={taxFigures(lastYearTotals)} picketsLabel="Pickets used" michiganPercent={michiganPercent} federalPercent={federalPercent} note={lastYearNote} />
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Pick your own dates</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
@@ -304,7 +353,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Sales by customer (detailed PDF)</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
-        Each customer's sales, cost and profit, with sales tax taken out of revenue.
+        Each customer's sales, with sales tax taken out of revenue. The totals at the bottom still show costs and profit.
       </p>
 
       <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
@@ -317,31 +366,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
           <a href="/api/reports/sales-by-item?groupBy=customer&period=lifetime" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Lifetime</a>
         </div>
       </div>
-
-      <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{quarterLabel}</h2>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Revenue (without sales tax)" value={`$${(quarterTotals.revenue - taxFigures(quarterTotals).salesTax).toFixed(2)}`} />
-        <SummaryBox label="What you actually made (profit)" value={`$${quarterTotals.profit.toFixed(2)}`} color={quarterTotals.profit >= 0 ? "text-sage" : "text-ember"} />
-        <SummaryBox label="Pickets used (sold)" value={`${quarterTotals.picketsUsed}`} />
-        <SummaryBox label="Materials & parts cost" value={`-$${quarterTotals.materialsCost.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Sales tax owed (6% MI)" value={`$${quarterTax.salesTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${quarterTax.michiganTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${quarterTax.federalTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Take-home (after all tax)" value={`$${quarterTax.takeHome.toFixed(2)}`} color={quarterTax.takeHome >= 0 ? "text-sage" : "text-ember"} />
-      </div>
-
-      <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Year to date ({year})</h2>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <SummaryBox label="Revenue (without sales tax)" value={`$${(yearTotals.revenue - taxFigures(yearTotals).salesTax).toFixed(2)}`} />
-        <SummaryBox label="What you actually made (profit)" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
-        <SummaryBox label="Pickets used (year)" value={`${yearTotals.picketsUsed}`} />
-        <SummaryBox label="Materials & parts cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Sales tax owed (6% MI)" value={`$${yearTax.salesTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${yearTax.michiganTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${yearTax.federalTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Take-home (after all tax)" value={`$${yearTax.takeHome.toFixed(2)}`} color={yearTax.takeHome >= 0 ? "text-sage" : "text-ember"} />
-      </div>
-      {yearPicketsNote && <p className="text-xs text-ember -mt-3 mb-6">{yearPicketsNote}</p>}
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
