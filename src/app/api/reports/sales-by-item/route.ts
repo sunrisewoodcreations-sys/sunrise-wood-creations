@@ -285,8 +285,6 @@ export async function GET(req: NextRequest) {
   page.drawText(byCustomer ? "Customer" : "Item", { x: col.name, y, size: 9, font: bold, color: NAVY });
   page.drawText("Qty", { x: col.qty, y, size: 9, font: bold, color: NAVY });
   page.drawText("Revenue (no tax)", { x: col.revenue, y, size: 9, font: bold, color: NAVY });
-  page.drawText("Cost", { x: col.cost, y, size: 9, font: bold, color: NAVY });
-  page.drawText("Profit", { x: col.profit, y, size: 9, font: bold, color: NAVY });
   y -= 10;
   page.drawLine({ start: { x: 40, y }, end: { x: width - 40, y }, thickness: 1, color: LIGHT_LINE });
   y -= 20;
@@ -296,8 +294,6 @@ export async function GET(req: NextRequest) {
     page.drawText(row.name.slice(0, 38), { x: col.name, y, size: 9, font, color: NAVY });
     page.drawText(String(row.qty), { x: col.qty, y, size: 9, font, color: NAVY });
     page.drawText(`$${row.net.toFixed(2)}`, { x: col.revenue, y, size: 9, font, color: NAVY });
-    page.drawText(`$${row.cost.toFixed(2)}`, { x: col.cost, y, size: 9, font, color: NAVY });
-    page.drawText(`$${row.profit.toFixed(2)}`, { x: col.profit, y, size: 9, font, color: row.profit >= 0 ? GREEN : EMBER });
     y -= 16;
   }
 
