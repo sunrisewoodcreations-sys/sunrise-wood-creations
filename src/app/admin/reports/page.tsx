@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { getYearlyCedar } from "@/lib/yearlyPickets";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const SALES_TAX_RATE = 0.06;
@@ -107,7 +108,8 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
     cost: costCents / 100,
     // Profit excludes the 6% sales tax (prices are tax-inclusive, except untaxed lines)
     profit: ((revenueCents - exemptCents) / (1 + SALES_TAX_RATE) + exemptCents - costCents) / 100,
-    materialsCost: materialsCostCents / 100,
+    // Everything that counts as cost (so it always matches the profit math)
+    materialsCost: costCents / 100,
     picketsUsed,
     cedarCents
   };
@@ -158,6 +160,21 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     getPeriodTotals(supabase, yearStart, now),
     customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
   ]);
+
+  // Your whole-year picket total (Pickets page): count its cost, and the pickets themselves,
+  // beyond what the sold orders already show.
+  let yearPicketsNote = "";
+  try {
+    const yc = await getYearlyCedar(createAdminClient(), year, yearTotals.cedarCents);
+    if (yc) {
+      const extra = yc.extraCents / 100;
+      yearTotals.cost += extra;
+      yearTotals.profit -= extra;
+      yearTotals.materialsCost += extra;
+      yearTotals.picketsUsed = Math.max(yearTotals.picketsUsed, yc.pickets);
+      if (yc.short > 0) yearPicketsNote = `${yc.short} of your ${yc.pickets} pickets are more than the pallets you've logged, so they're priced at your average cost per picket.`;
+    }
+  } catch (e) { console.error("Yearly pickets failed:", e); }
 
   function taxFigures(totals: { revenue: number; exempt: number; profit: number }) {
     const salesTax = (totals.revenue - totals.exempt) - (totals.revenue - totals.exempt) / (1 + SALES_TAX_RATE);
@@ -229,6 +246,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
               <a href={`/api/reports/sales-by-item?${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by item (PDF)</a>
               <a href={`/api/reports/sales-by-item?groupBy=customer&${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download sales by customer (PDF)</a>
               <a href={`/api/reports/gross-sales?${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Download gross sales for taxes (PDF)</a>
+              <a href={`/api/reports/gross-sales?groupBy=customer&${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by customer</a>
+              <a href={`/api/reports/gross-sales?groupBy=item&${customQs}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by item</a>
             </div>
           </div>
         )}
@@ -236,15 +255,35 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Gross sales for taxes (PDF)</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
-        What you took in with only the sales tax removed. No lumber, parts or other costs are taken out. Includes a month-by-month list and every order.
+        What you took in with only the sales tax removed. No lumber, parts or other costs are taken out. Choose the dates and how to sort it.
       </p>
       <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
-        <div className="flex flex-wrap gap-2">
-          {[["this_month", "This month"], ["this_quarter", "This quarter"], ["this_year", "This year"], ["lifetime", "Lifetime"]].map(([k, l]) => (
-            <a key={k} href={`/api/reports/gross-sales?period=${k}`} className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">{l}</a>
-          ))}
-        </div>
-        <p className="text-xs text-[#1E3A5F]/50 mt-3">For other dates, use "Pick your own dates" above.</p>
+        <form method="GET" action="/api/reports/gross-sales" className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-[#1E3A5F]/70">Dates
+            <select name="period" defaultValue="this_year" className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]">
+              <option value="this_month">This month</option>
+              <option value="this_quarter">This quarter</option>
+              <option value="this_year">This year</option>
+              <option value="lifetime">Lifetime</option>
+              <option value="custom">My own dates (fill in below)</option>
+            </select>
+          </label>
+          <label className="text-xs text-[#1E3A5F]/70">Sort by
+            <select name="groupBy" defaultValue="order" className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]">
+              <option value="order">Every order</option>
+              <option value="customer">Customer</option>
+              <option value="item">Item</option>
+            </select>
+          </label>
+          <label className="text-xs text-[#1E3A5F]/70">From
+            <input type="date" name="from" className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
+          </label>
+          <label className="text-xs text-[#1E3A5F]/70">To
+            <input type="date" name="to" className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
+          </label>
+          <button type="submit" className="bg-[#1E3A5F] text-white rounded-md px-4 py-2 text-sm font-semibold">Download PDF</button>
+        </form>
+        <p className="text-xs text-[#1E3A5F]/50 mt-3">The From and To dates are only used when "Dates" is set to "My own dates".</p>
       </div>
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Sales by item (detailed PDF)</h2>
@@ -295,13 +334,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <SummaryBox label="Revenue (without sales tax)" value={`$${(yearTotals.revenue - taxFigures(yearTotals).salesTax).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${yearTotals.profit.toFixed(2)}`} color={yearTotals.profit >= 0 ? "text-sage" : "text-ember"} />
-        <SummaryBox label="Pickets used (sold)" value={`${yearTotals.picketsUsed}`} />
+        <SummaryBox label="Pickets used (year)" value={`${yearTotals.picketsUsed}`} />
         <SummaryBox label="Materials & parts cost" value={`-$${yearTotals.materialsCost.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Sales tax owed (6% MI)" value={`$${yearTax.salesTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${yearTax.michiganTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${yearTax.federalTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Take-home (after all tax)" value={`$${yearTax.takeHome.toFixed(2)}`} color={yearTax.takeHome >= 0 ? "text-sage" : "text-ember"} />
       </div>
+      {yearPicketsNote && <p className="text-xs text-ember -mt-3 mb-6">{yearPicketsNote}</p>}
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
