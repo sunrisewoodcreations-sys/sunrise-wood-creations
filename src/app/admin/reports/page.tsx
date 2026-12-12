@@ -223,7 +223,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
           <label className="text-xs text-[#1E3A5F]/70">To
             <input type="date" name="to" defaultValue={searchParams?.to || ""} required className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
           </label>
+          <input type="hidden" name="period" value="custom" />
           <button type="submit" className="bg-[#1E3A5F] text-white rounded-md px-4 py-2 text-sm font-semibold">Show these dates</button>
+          <div className="basis-full flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs text-[#1E3A5F]/60">Or download a PDF for these dates:</span>
+            <button type="submit" formAction="/api/reports/sales-by-item" name="groupBy" value="item" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Sales by item</button>
+            <button type="submit" formAction="/api/reports/sales-by-item" name="groupBy" value="customer" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Sales by customer</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="order" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales (every order)</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="customer" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by customer</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="item" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by item</button>
+          </div>
           {(searchParams?.from || searchParams?.to) && (
             <a href="/admin/reports" className="text-xs text-[#1E3A5F]/60 underline py-2">Clear</a>
           )}
