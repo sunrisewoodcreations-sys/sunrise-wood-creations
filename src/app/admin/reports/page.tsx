@@ -118,8 +118,8 @@ async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start:
 function SummaryBox({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
-      <div className="text-xs text-[#1E3A5F]/50 uppercase tracking-wide mb-1">{label}</div>
-      <div className={`text-2xl font-display ${color || "text-[#1E3A5F]"}`}>{value}</div>
+      <div className="text-sm font-semibold text-[#1E3A5F]/60 uppercase tracking-wide mb-2 text-center">{label}</div>
+      <div className={`text-3xl font-display text-center ${color || "text-[#1E3A5F]"}`}>{value}</div>
     </div>
   );
 }
@@ -131,8 +131,8 @@ function PeriodBoxes({ title, totals, tax, picketsLabel, michiganPercent, federa
   picketsLabel: string; michiganPercent: number; federalPercent: number; note?: string;
 }) {
   return (
-    <div className="mb-6">
-      <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{title}</h2>
+    <div className="mb-10">
+      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{title}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <SummaryBox label="Revenue (without sales tax)" value={`$${(totals.revenue - tax.salesTax).toFixed(2)}`} />
         <SummaryBox label="What you actually made (profit)" value={`$${totals.profit.toFixed(2)}`} color={totals.profit >= 0 ? "text-sage" : "text-ember"} />
@@ -143,7 +143,7 @@ function PeriodBoxes({ title, totals, tax, picketsLabel, michiganPercent, federa
         <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${tax.federalTax.toFixed(2)}`} color="text-ember" />
         <SummaryBox label="Take-home (after all tax)" value={`$${tax.takeHome.toFixed(2)}`} color={tax.takeHome >= 0 ? "text-sage" : "text-ember"} />
       </div>
-      {note && <p className="text-xs text-ember mt-2">{note}</p>}
+      {note && <p className="text-sm text-ember mt-2 text-center">{note}</p>}
     </div>
   );
 }
@@ -249,17 +249,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
         Based on orders actually picked up, dated by when they were picked up — same rule used everywhere else.
       </p>
 
-      <PeriodBoxes title={`Year to date (${year})`} totals={yearTotals} tax={taxFigures(yearTotals)} picketsLabel="Pickets used (year)" michiganPercent={michiganPercent} federalPercent={federalPercent} note={yearPicketsNote} />
-      {quarterTotalsAll.map((qt, i) => qt ? (
-        <PeriodBoxes key={i} title={`Q${i + 1} ${year}`} totals={qt} tax={taxFigures(qt)} picketsLabel="Pickets on sold orders" michiganPercent={michiganPercent} federalPercent={federalPercent} />
-      ) : (
-        <div key={i} className="mb-6">
-          <h2 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">Q{i + 1} {year}</h2>
-          <p className="text-sm text-[#1E3A5F]/40">Hasn't started yet.</p>
-        </div>
-      ))}
-      <PeriodBoxes title={`Last year (${year - 1})`} totals={lastYearTotals} tax={taxFigures(lastYearTotals)} picketsLabel="Pickets used" michiganPercent={michiganPercent} federalPercent={federalPercent} note={lastYearNote} />
-
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Pick your own dates</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
         Choose a start and end date (both days are included). You'll see the numbers below and can download the PDFs for those dates.
@@ -272,7 +261,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
           <label className="text-xs text-[#1E3A5F]/70">To
             <input type="date" name="to" defaultValue={searchParams?.to || ""} required className="block mt-1 border border-[#1E3A5F]/15 rounded-md px-3 py-2 text-sm text-[#1E3A5F]" />
           </label>
+          <input type="hidden" name="period" value="custom" />
           <button type="submit" className="bg-[#1E3A5F] text-white rounded-md px-4 py-2 text-sm font-semibold">Show these dates</button>
+          <div className="basis-full flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs text-[#1E3A5F]/60">Or download a PDF for these dates:</span>
+            <button type="submit" formAction="/api/reports/sales-by-item" name="groupBy" value="item" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Sales by item</button>
+            <button type="submit" formAction="/api/reports/sales-by-item" name="groupBy" value="customer" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Sales by customer</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="order" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales (every order)</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="customer" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by customer</button>
+            <button type="submit" formAction="/api/reports/gross-sales" name="groupBy" value="item" className="border border-[#1E3A5F]/25 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Gross sales by item</button>
+          </div>
           {(searchParams?.from || searchParams?.to) && (
             <a href="/admin/reports" className="text-xs text-[#1E3A5F]/60 underline py-2">Clear</a>
           )}
@@ -280,7 +278,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
         {customError && <p className="text-sm text-ember mt-3">{customError}</p>}
         {customTotals && customTax && fromP && toP && (
           <div className="mt-5">
-            <h3 className="text-sm font-semibold text-[#1E3A5F]/70 uppercase tracking-wide mb-2">{fmtYmd(fromP)} to {fmtYmd(toP)}</h3>
+            <h3 className="font-display text-xl text-[#1E3A5F] text-center mb-3">{fmtYmd(fromP)} to {fmtYmd(toP)}</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
               <SummaryBox label="Revenue (without sales tax)" value={`$${(customTotals.revenue - taxFigures(customTotals).salesTax).toFixed(2)}`} />
               <SummaryBox label="What you actually made (profit)" value={`$${customTotals.profit.toFixed(2)}`} color={customTotals.profit >= 0 ? "text-sage" : "text-ember"} />
@@ -366,6 +364,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
           <a href="/api/reports/sales-by-item?groupBy=customer&period=lifetime" className="border border-[#1E3A5F]/20 text-[#1E3A5F] px-3 py-1.5 rounded-md text-xs font-semibold hover:bg-cream">Lifetime</a>
         </div>
       </div>
+
+      <PeriodBoxes title={`Year to date (${year})`} totals={yearTotals} tax={taxFigures(yearTotals)} picketsLabel="Pickets used (year)" michiganPercent={michiganPercent} federalPercent={federalPercent} note={yearPicketsNote} />
+      {quarterTotalsAll.map((qt, i) => qt ? (
+        <PeriodBoxes key={i} title={`Q${i + 1} ${year}`} totals={qt} tax={taxFigures(qt)} picketsLabel="Pickets on sold orders" michiganPercent={michiganPercent} federalPercent={federalPercent} />
+      ) : (
+        <div key={i} className="mb-8">
+          <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">Q{i + 1} {year}</h2>
+          <p className="text-base text-[#1E3A5F]/40 text-center">Hasn't started yet.</p>
+        </div>
+      ))}
+      <PeriodBoxes title={`Last year (${year - 1})`} totals={lastYearTotals} tax={taxFigures(lastYearTotals)} picketsLabel="Pickets used" michiganPercent={michiganPercent} federalPercent={federalPercent} note={lastYearNote} />
+
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
