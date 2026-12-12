@@ -1,25 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getYearlyCedar } from "@/lib/yearlyPickets";
+import { easternMidnightUtc } from "@/lib/reportDates";
+import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor, loadSummarySections } from "@/lib/reportSummary";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const SALES_TAX_RATE = 0.06;
-
-function easternMidnightUtc(year: number, month: number, day: number): Date {
-  for (const offsetHours of [4, 5]) {
-    const guess = new Date(Date.UTC(year, month - 1, day, offsetHours, 0, 0));
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false
-    }).formatToParts(guess);
-    const y = Number(parts.find(p => p.type === "year")?.value);
-    const m = Number(parts.find(p => p.type === "month")?.value);
-    const d = Number(parts.find(p => p.type === "day")?.value);
-    const h = Number(parts.find(p => p.type === "hour")?.value) % 24;
-    if (y === year && m === month && d === day && h === 0) return guess;
-  }
-  return new Date(Date.UTC(year, month - 1, day, 5, 0, 0));
-}
 
 function parseYmd(v: string | undefined): { y: number; m: number; d: number } | null {
   const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
@@ -28,91 +13,6 @@ function parseYmd(v: string | undefined): { y: number; m: number; d: number } | 
   const t = new Date(Date.UTC(y, m - 1, d));
   if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
   return { y, m, d };
-}
-
-function easternParts(date: Date) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric" }).formatToParts(date);
-  return {
-    year: Number(parts.find(p => p.type === "year")?.value),
-    month: Number(parts.find(p => p.type === "month")?.value)
-  };
-}
-
-async function getPeriodTotals(supabase: ReturnType<typeof createClient>, start: Date | null, end: Date) {
-  let pickupQuery = supabase
-    .from("order_status_history")
-    .select("order_id, created_at")
-    .eq("status", "picked_up")
-    .lt("created_at", end.toISOString());
-  if (start) pickupQuery = pickupQuery.gte("created_at", start.toISOString());
-
-  const { data: pickupEvents } = await pickupQuery;
-  const orderIds: string[] = [];
-  const seen = new Set<string>();
-  (pickupEvents || []).forEach((ev: any) => {
-    if (!seen.has(ev.order_id)) { seen.add(ev.order_id); orderIds.push(ev.order_id); }
-  });
-
-  if (orderIds.length === 0) {
-    return { revenue: 0, exempt: 0, cost: 0, profit: 0, materialsCost: 0, picketsUsed: 0, cedarCents: 0 };
-  }
-
-  const { data: orders } = await supabase
-    .from("orders")
-    .select("id, product_type, quantity, price_cents, material_cost_cents, pickets_used, products:product_id(cost_cents)")
-    .in("id", orderIds);
-
-  const { data: items } = await supabase
-    .from("order_items")
-    .select("order_id, product_type, quantity, unit_price_cents, tax_exempt, material_cost_cents, pickets_used, products:product_id(cost_cents)")
-    .in("order_id", orderIds);
-
-  const orderIdsWithItems = new Set((items || []).map((it: any) => it.order_id));
-  let materialsCostCents = 0;
-  let picketsUsed = 0;
-
-  let revenueCents = 0;
-  let exemptCents = 0; // untaxed lines (e.g. delivery fees)
-  let costCents = 0;
-  let cedarCents = 0;
-
-  (items || []).forEach((it: any) => {
-    revenueCents += (it.unit_price_cents || 0) * (it.quantity || 1);
-    if (it.tax_exempt) exemptCents += (it.unit_price_cents || 0) * (it.quantity || 1);
-    picketsUsed += it.pickets_used || 0;
-    if (it.material_cost_cents != null) {
-      costCents += it.material_cost_cents;
-      materialsCostCents += it.material_cost_cents;
-      if (it.product_type === "planter") cedarCents += it.material_cost_cents;
-    } else {
-      costCents += (it.products?.cost_cents || 0) * (it.quantity || 1);
-    }
-  });
-
-  (orders || []).forEach((o: any) => {
-    if (orderIdsWithItems.has(o.id)) return;
-    revenueCents += o.price_cents || 0;
-    picketsUsed += o.pickets_used || 0;
-    if (o.material_cost_cents != null) {
-      costCents += o.material_cost_cents;
-      materialsCostCents += o.material_cost_cents;
-      if (o.product_type === "planter") cedarCents += o.material_cost_cents;
-    } else {
-      costCents += (o.products?.cost_cents || 0) * (o.quantity || 1);
-    }
-  });
-
-  return {
-    revenue: revenueCents / 100,
-    exempt: exemptCents / 100,
-    cost: costCents / 100,
-    // Profit excludes the 6% sales tax (prices are tax-inclusive, except untaxed lines)
-    profit: ((revenueCents - exemptCents) / (1 + SALES_TAX_RATE) + exemptCents - costCents) / 100,
-    // Everything that counts as cost (so it always matches the profit math)
-    materialsCost: costCents / 100,
-    picketsUsed,
-    cedarCents
-  };
 }
 
 function SummaryBox({ label, value, color }: { label: string; value: string; color?: string }) {
@@ -179,50 +79,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     }
   }
 
-  // Q1..Q4 of this year, and all of last year.
-  const qStarts = [0, 1, 2, 3].map(q => easternMidnightUtc(year, q * 3 + 1, 1));
-  const qEnds = [0, 1, 2, 3].map(q => (q === 3 ? easternMidnightUtc(year + 1, 1, 1) : easternMidnightUtc(year, (q + 1) * 3 + 1, 1)));
-  const lastYearStart = easternMidnightUtc(year - 1, 1, 1);
-  const [quarterTotalsAll, yearTotals, customTotals, lastYearTotals] = await Promise.all([
-    Promise.all(qStarts.map((st, i) => (st > now ? Promise.resolve(null) : getPeriodTotals(supabase, st, qEnds[i])))),
-    getPeriodTotals(supabase, yearStart, now),
-    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
-    getPeriodTotals(supabase, lastYearStart, yearStart)
+  const [{ sections }, customTotals] = await Promise.all([
+    loadSummarySections(supabase, now),
+    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
   ]);
-
-  // Your whole-year picket total (Pickets page): count its cost, and the pickets themselves,
-  // beyond what the sold orders already show.
-  let yearPicketsNote = "";
-  try {
-    const yc = await getYearlyCedar(createAdminClient(), year, yearTotals.cedarCents);
-    if (yc) {
-      const extra = yc.extraCents / 100;
-      yearTotals.cost += extra;
-      yearTotals.profit -= extra;
-      yearTotals.materialsCost += extra;
-      yearTotals.picketsUsed = Math.max(yearTotals.picketsUsed, yc.pickets);
-      if (yc.short > 0) yearPicketsNote = `${yc.short} of your ${yc.pickets} pickets are more than the pallets you've logged, so they're priced at your average cost per picket.`;
-    }
-  } catch (e) { console.error("Yearly pickets failed:", e); }
-  let lastYearNote = "";
-  try {
-    const lc = await getYearlyCedar(createAdminClient(), year - 1, lastYearTotals.cedarCents);
-    if (lc) {
-      const extra = lc.extraCents / 100;
-      lastYearTotals.cost += extra;
-      lastYearTotals.profit -= extra;
-      lastYearTotals.materialsCost += extra;
-      lastYearTotals.picketsUsed = Math.max(lastYearTotals.picketsUsed, lc.pickets);
-    }
-  } catch (e) { console.error("Last year pickets failed:", e); }
-
-  function taxFigures(totals: { revenue: number; exempt: number; profit: number }) {
-    const salesTax = (totals.revenue - totals.exempt) - (totals.revenue - totals.exempt) / (1 + SALES_TAX_RATE);
-    const michiganTax = totals.profit > 0 ? totals.profit * (michiganPercent / 100) : 0;
-    const federalTax = totals.profit > 0 ? totals.profit * (federalPercent / 100) : 0;
-    const takeHome = totals.profit - michiganTax - federalTax;
-    return { salesTax, michiganTax, federalTax, takeHome };
-  }
+  const taxFigures = (totals: { revenue: number; exempt: number; profit: number }) => taxFiguresFor(totals, michiganPercent, federalPercent);
 
   const customTax = customTotals ? taxFigures(customTotals) : null;
   const customQs = fromP && toP ? `period=custom&from=${searchParams.from}&to=${searchParams.to}` : "";
@@ -365,17 +226,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
         </div>
       </div>
 
-      <PeriodBoxes title={`Year to date (${year})`} totals={yearTotals} tax={taxFigures(yearTotals)} picketsLabel="Pickets used (year)" michiganPercent={michiganPercent} federalPercent={federalPercent} note={yearPicketsNote} />
-      {quarterTotalsAll.map((qt, i) => qt ? (
-        <PeriodBoxes key={i} title={`Q${i + 1} ${year}`} totals={qt} tax={taxFigures(qt)} picketsLabel="Pickets on sold orders" michiganPercent={michiganPercent} federalPercent={federalPercent} />
+      <div className="mb-6 flex justify-center">
+        <a href="/api/reports/summary" className="bg-[#1E3A5F] text-white rounded-md px-5 py-3 text-sm font-semibold">Download all these totals (PDF)</a>
+      </div>
+      {sections.map((sec, i) => sec.totals ? (
+        <PeriodBoxes key={i} title={sec.title} totals={sec.totals} tax={taxFigures(sec.totals)} picketsLabel={sec.picketsLabel} michiganPercent={michiganPercent} federalPercent={federalPercent} note={sec.note} />
       ) : (
         <div key={i} className="mb-8">
-          <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">Q{i + 1} {year}</h2>
+          <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{sec.title}</h2>
           <p className="text-base text-[#1E3A5F]/40 text-center">Hasn't started yet.</p>
         </div>
       ))}
-      <PeriodBoxes title={`Last year (${year - 1})`} totals={lastYearTotals} tax={taxFigures(lastYearTotals)} picketsLabel="Pickets used" michiganPercent={michiganPercent} federalPercent={federalPercent} note={lastYearNote} />
-
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
