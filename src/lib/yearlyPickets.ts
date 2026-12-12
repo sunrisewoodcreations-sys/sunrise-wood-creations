@@ -24,6 +24,15 @@ export async function getYearlyCedar(admin: Admin, year: number, trackedCedarCen
   const { data } = await admin.from("yearly_picket_usage").select("pickets_used").eq("year", year).maybeSingle();
   const pickets = data?.pickets_used;
   if (pickets == null) return null;
-  const { costCents, short } = await costOfFirstPickets(admin, pickets);
+  const { costCents: loggedCents, short } = await costOfFirstPickets(admin, pickets);
+  // Pickets beyond the pallets you logged are priced at your average logged cost so the
+  // report isn't silently low (the Pickets page still asks you to log the missing pallet).
+  let costCents = loggedCents;
+  if (short > 0) {
+    const { data: all } = await admin.from("picket_purchases").select("quantity, total_cost_cents");
+    const qty = (all || []).reduce((n: number, p: any) => n + (p.quantity || 0), 0);
+    const cents = (all || []).reduce((n: number, p: any) => n + (p.total_cost_cents || 0), 0);
+    if (qty > 0) costCents += Math.round(short * (cents / qty));
+  }
   return { pickets, costCents, short, extraCents: Math.max(0, costCents - trackedCedarCents) };
 }

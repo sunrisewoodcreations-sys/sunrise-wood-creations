@@ -15,6 +15,8 @@ export async function GET(req: NextRequest) {
   if (adminProfile?.role !== "admin") return NextResponse.json({ error: "Not authorized" }, { status: 403 });
 
   const period = req.nextUrl.searchParams.get("period") || "this_year";
+  const gb = req.nextUrl.searchParams.get("groupBy");
+  const groupBy: "order" | "customer" | "item" = gb === "customer" || gb === "item" ? gb : "order";
   let range;
   try {
     range = getDateRange(period, new Date(), req.nextUrl.searchParams.get("from"), req.nextUrl.searchParams.get("to"));
@@ -34,17 +36,22 @@ export async function GET(req: NextRequest) {
 
   const orders: any[] = [];
   const exempt: Record<string, number> = {};
+  const itemsByOrder: Record<string, { name: string; qty: number; cents: number; exempt: boolean }[]> = {};
   const invoiceOf: Record<string, string> = {};
   // Fetch in chunks so long lifetimes don't make the request too big.
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
     const [{ data: o }, { data: items }, { data: inv }] = await Promise.all([
-      admin.from("orders").select("id, title, price_cents, is_demo, profiles:customer_id(full_name)").in("id", chunk),
-      admin.from("order_items").select("order_id, unit_price_cents, quantity, tax_exempt").in("order_id", chunk).eq("tax_exempt", true),
+      admin.from("orders").select("id, title, price_cents, quantity, is_demo, profiles:customer_id(full_name)").in("id", chunk),
+      admin.from("order_items").select("order_id, title, unit_price_cents, quantity, tax_exempt, products:product_id(name)").in("order_id", chunk),
       admin.from("invoices").select("order_id, invoice_number, invoice_year").in("order_id", chunk)
     ]);
     (o || []).forEach((r: any) => { if (!r.is_demo) orders.push(r); });
-    (items || []).forEach((it: any) => { exempt[it.order_id] = (exempt[it.order_id] || 0) + (it.unit_price_cents || 0) * (it.quantity || 1); });
+    (items || []).forEach((it: any) => {
+      const cents = (it.unit_price_cents || 0) * (it.quantity || 1);
+      if (it.tax_exempt) exempt[it.order_id] = (exempt[it.order_id] || 0) + cents;
+      (itemsByOrder[it.order_id] ||= []).push({ name: it.products?.name || it.title || "Untitled", qty: it.quantity || 1, cents, exempt: !!it.tax_exempt });
+    });
     (inv || []).forEach((v: any) => { invoiceOf[v.order_id] = `${v.invoice_year ?? ""}-${v.invoice_number}`; });
   }
 
@@ -53,7 +60,7 @@ export async function GET(req: NextRequest) {
     const total = (o.price_cents || 0) / 100;
     const ex = (exempt[o.id] || 0) / 100;
     const gross = (total - ex) / (1 + SALES_TAX_RATE) + ex;
-    return { when: pickedAt.get(o.id)!, invoice: invoiceOf[o.id] || "", customer: o.profiles?.full_name || o.title || "", total, tax: total - gross, gross };
+    return { id: o.id, when: pickedAt.get(o.id)!, invoice: invoiceOf[o.id] || "", customer: o.profiles?.full_name || o.title || "", total, tax: total - gross, gross };
   }).sort((a, b) => a.when.localeCompare(b.when));
 
   const sum = (f: (r: typeof rows[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
@@ -111,6 +118,48 @@ export async function GET(req: NextRequest) {
       right(money(m.paid), 380, y, 9); right(money(m.tax), 460, y, 9); right(money(m.gross), W - 40, y, 9); y -= 14;
     }
     y -= 14;
+  }
+
+  if (groupBy !== "order") {
+    // One row per customer, or per item. Sales tax comes off each line the same way as everywhere else.
+    const groups = new Map<string, { name: string; count: number; paid: number; tax: number; gross: number }>();
+    const add = (name: string, count: number, paid: number, tax: number, gross: number) => {
+      const g = groups.get(name) || { name, count: 0, paid: 0, tax: 0, gross: 0 };
+      g.count += count; g.paid += paid; g.tax += tax; g.gross += gross;
+      groups.set(name, g);
+    };
+    const itemLine = (name: string, count: number, paid: number, exempt: boolean) => {
+      const gross = exempt ? paid : paid / (1 + SALES_TAX_RATE);
+      add(name, count, paid, paid - gross, gross);
+    };
+    for (const r of rows) {
+      if (groupBy === "customer") { add(r.customer || "Unknown customer", 1, r.total, r.tax, r.gross); continue; }
+      const o = orders.find(x => x.id === r.id)!;
+      const its = itemsByOrder[r.id];
+      if (its && its.length) its.forEach(it => itemLine(it.name, it.qty, it.cents / 100, it.exempt));
+      else itemLine(o.title || "Untitled", o.quantity || 1, (o.price_cents || 0) / 100, false);
+    }
+    ensure(60);
+    page.drawText(groupBy === "customer" ? "By customer" : "By item", { x: 40, y, size: 11, font: bold, color: NAVY }); y -= 16;
+    const head = () => {
+      page.drawText(groupBy === "customer" ? "Customer" : "Item", { x: 40, y, size: 9, font: bold, color: NAVY });
+      right(groupBy === "customer" ? "Orders" : "Qty", 300, y, 9, bold);
+      right("Paid", 390, y, 9, bold); right("Sales tax", 470, y, 9, bold); right("Gross", W - 40, y, 9, bold);
+      y -= 14;
+    };
+    head();
+    for (const g of Array.from(groups.values()).sort((a, b) => b.gross - a.gross)) {
+      if (y < 60) { page = doc.addPage([W, H]); y = H - 60; head(); }
+      page.drawText(g.name.slice(0, 44), { x: 40, y, size: 8, font, color: NAVY });
+      right(String(g.count), 300, y, 8); right(money(g.paid), 390, y, 8); right(money(g.tax), 470, y, 8); right(money(g.gross), W - 40, y, 8);
+      y -= 12;
+    }
+    if (groups.size === 0) page.drawText("No sales found for this period.", { x: 40, y, size: 10, font, color: GRAY });
+    const bytes2 = await doc.save();
+    return new NextResponse(Buffer.from(bytes2), {
+      status: 200,
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="gross-sales-by-${groupBy}-${range.tag}.pdf"` }
+    });
   }
 
   ensure(60);
