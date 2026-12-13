@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { easternMidnightUtc } from "@/lib/reportDates";
+import { loadMonthlySales, type MonthRow } from "@/lib/monthlySales";
 import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor, loadSummarySections } from "@/lib/reportSummary";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -20,6 +21,39 @@ function SummaryBox({ label, value, color }: { label: string; value: string; col
     <div className="bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
       <div className="text-sm font-semibold text-[#1E3A5F]/60 uppercase tracking-wide mb-2 text-center">{label}</div>
       <div className={`text-3xl font-display text-center ${color || "text-[#1E3A5F]"}`}>{value}</div>
+    </div>
+  );
+}
+
+function MonthlyTable({ title, rows }: { title: string; rows: MonthRow[] }) {
+  const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <div className="mb-10">
+      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{title}</h2>
+      <div className="overflow-x-auto bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm">
+        <table className="w-full text-base">
+          <thead>
+            <tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
+              <th className="text-left px-4 py-3">Month</th>
+              <th className="text-right px-4 py-3">Orders</th>
+              <th className="text-right px-4 py-3">Customers paid</th>
+              <th className="text-right px-4 py-3">Sales tax</th>
+              <th className="text-right px-4 py-3">Sales (no tax)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i} className={`border-t border-[#1E3A5F]/10 ${r.kind === "year" ? "bg-[#1E3A5F]/10 font-bold" : r.kind === "quarter" ? "bg-[#1E3A5F]/5 font-semibold" : ""}`}>
+                <td className="px-4 py-2.5 text-[#1E3A5F]">{r.label}</td>
+                <td className="px-4 py-2.5 text-right text-[#1E3A5F]/70">{r.orders}</td>
+                <td className="px-4 py-2.5 text-right text-[#1E3A5F]/70">{money(r.paid)}</td>
+                <td className="px-4 py-2.5 text-right text-ember">{money(r.tax)}</td>
+                <td className="px-4 py-2.5 text-right text-[#1E3A5F]">{money(r.sales)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -79,9 +113,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     }
   }
 
-  const [{ sections }, customTotals] = await Promise.all([
+  const [{ sections }, customTotals, monthsThisYear, monthsLastYear] = await Promise.all([
     loadSummarySections(supabase, now),
-    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null)
+    customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
+    loadMonthlySales(supabase, year),
+    loadMonthlySales(supabase, year - 1)
   ]);
   const taxFigures = (totals: { revenue: number; exempt: number; profit: number }) => taxFiguresFor(totals, michiganPercent, federalPercent);
 
@@ -229,6 +265,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <div className="mb-6 flex justify-center">
         <a href="/api/reports/summary" className="bg-[#1E3A5F] text-white rounded-md px-5 py-3 text-sm font-semibold">Download all these totals (PDF)</a>
       </div>
+      <MonthlyTable title={`Sales by month (${year})`} rows={monthsThisYear} />
+      <MonthlyTable title={`Sales by month (${year - 1})`} rows={monthsLastYear} />
       {sections.map((sec, i) => sec.totals ? (
         <PeriodBoxes key={i} title={sec.title} totals={sec.totals} tax={taxFigures(sec.totals)} picketsLabel={sec.picketsLabel} michiganPercent={michiganPercent} federalPercent={federalPercent} note={sec.note} />
       ) : (
