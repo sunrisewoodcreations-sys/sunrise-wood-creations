@@ -336,6 +336,71 @@ export async function GET(req: NextRequest) {
     page.drawText("No sales found for this period.", { x: 40, y: height - 160, size: 11, font, color: GRAY });
   }
 
+  // Page 2: what was made each month (with quarter and year totals) when the period spans months.
+  {
+    const monthKey = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit" }).format(new Date(iso)).slice(0, 7);
+    const pickedAt = new Map<string, string>();
+    (pickupEvents || []).forEach((ev: any) => { if (!pickedAt.has(ev.order_id) || ev.created_at < pickedAt.get(ev.order_id)!) pickedAt.set(ev.order_id, ev.created_at); });
+    const byMonth = new Map<string, { orders: number; paid: number; exempt: number }>();
+    for (const o of (ordersInRange || []) as any[]) {
+      const at = pickedAt.get(o.id); if (!at) continue;
+      const k = monthKey(at);
+      const b = byMonth.get(k) || { orders: 0, paid: 0, exempt: 0 };
+      b.orders++; b.paid += (o.price_cents || 0) / 100;
+      byMonth.set(k, b);
+    }
+    for (const it of (itemRows || []) as any[]) {
+      if (!it.tax_exempt) continue;
+      const at = pickedAt.get(it.order_id); if (!at) continue;
+      const b = byMonth.get(monthKey(at)); if (b) b.exempt += ((it.unit_price_cents || 0) * (it.quantity || 1)) / 100;
+    }
+    const keys = Array.from(byMonth.keys()).sort();
+    if (keys.length > 1) {
+      const MN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      const net = (b: { paid: number; exempt: number }) => (b.paid - b.exempt) / (1 + SALES_TAX_RATE) + b.exempt;
+      const money = (n: number) => `$${n.toFixed(2)}`;
+      const rightAt = (text: string, x: number, yy: number, size: number, f = font, color = NAVY) => page.drawText(text, { x: x - f.widthOfTextAtSize(text, size), y: yy, size, font: f, color });
+      let pg = doc.addPage([width, height]);
+      pg.drawRectangle({ x: 0, y: height - 70, width, height: 70, color: NAVY });
+      pg.drawText("Sunrise Wood Creations LLC", { x: 40, y: height - 35, size: 16, font: bold, color: WHITE });
+      pg.drawText(`Sales by month  ·  ${range.label}`, { x: 40, y: height - 55, size: 10, font, color: WHITE });
+      let yy = height - 100;
+      const head = () => {
+        pg.drawText("Month", { x: 40, y: yy, size: 10, font: bold, color: NAVY });
+        rightAt("Orders", 300, yy, 10, bold); rightAt("Customers paid", 400, yy, 10, bold); rightAt("Sales (no tax)", width - 40, yy, 10, bold);
+        yy -= 8; pg.drawLine({ start: { x: 40, y: yy }, end: { x: width - 40, y: yy }, thickness: 0.5, color: LIGHT_LINE }); yy -= 16;
+      };
+      head();
+      const line = (label: string, b: { orders: number; paid: number; exempt: number }, strong: boolean) => {
+        if (yy < 50) { pg = doc.addPage([width, height]); yy = height - 60; head(); }
+        const f = strong ? bold : font;
+        if (strong) pg.drawRectangle({ x: 40, y: yy - 4, width: width - 80, height: 16, color: rgb(0.93, 0.95, 0.97) });
+        pg.drawText(label, { x: 44, y: yy, size: 10, font: f, color: NAVY });
+        rightAt(String(b.orders), 300, yy, 10, f); rightAt(money(b.paid), 400, yy, 10, f); rightAt(money(net(b)), width - 44, yy, 10, f);
+        yy -= 18;
+      };
+      const add = (a: { orders: number; paid: number; exempt: number }, b: { orders: number; paid: number; exempt: number }) => ({ orders: a.orders + b.orders, paid: a.paid + b.paid, exempt: a.exempt + b.exempt });
+      const zero = () => ({ orders: 0, paid: 0, exempt: 0 });
+      let yearAcc = zero(), qAcc = zero(), curYear = "", curQ = -1, all = zero();
+      const flushQ = (label: string) => { line(label, qAcc, true); yearAcc = add(yearAcc, qAcc); qAcc = zero(); };
+      for (let i = 0; i < keys.length; i++) {
+        const [yr, mo] = keys[i].split("-").map(Number);
+        const q = Math.floor((mo - 1) / 3);
+        if (curYear && (yr !== Number(curYear) || q !== curQ)) {
+          flushQ(`Q${curQ + 1} ${curYear} total`);
+          if (yr !== Number(curYear)) { line(`${curYear} total`, yearAcc, true); yearAcc = zero(); yy -= 6; }
+        }
+        curYear = String(yr); curQ = q;
+        const b = byMonth.get(keys[i])!;
+        line(`${MN[mo - 1]} ${yr}`, b, false);
+        qAcc = add(qAcc, b); all = add(all, b);
+      }
+      flushQ(`Q${curQ + 1} ${curYear} total`);
+      line(`${curYear} total`, yearAcc, true);
+      if (new Set(keys.map(k => k.slice(0, 4))).size > 1) { yy -= 6; line("All years", all, true); }
+    }
+  }
+
   const bytes = await doc.save();
 
   return new NextResponse(Buffer.from(bytes), {

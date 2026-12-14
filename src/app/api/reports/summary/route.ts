@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadSummarySections, taxFigures } from "@/lib/reportSummary";
 import { fmtEasternNow } from "@/lib/reportDates";
+import { loadMonthlySales } from "@/lib/monthlySales";
 
 // One printable document with the same boxes as the Reports page: year to date, Q1-Q4, last year.
 export async function GET() {
@@ -17,6 +18,7 @@ export async function GET() {
   const federalPercent = Number(settings?.federal_income_tax_percent) || 15.3;
 
   const { year, sections } = await loadSummarySections(supabase, new Date());
+  const [monthsThis, monthsLast] = await Promise.all([loadMonthlySales(supabase, year), loadMonthlySales(supabase, year - 1)]);
 
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -68,6 +70,23 @@ export async function GET() {
     }
     if (sec.note) { page.drawText(sec.note.slice(0, 110), { x: 60, y, size: 8, font, color: EMBER }); y -= 12; }
     y -= 14;
+  }
+  // Sales by month, with quarter and year totals.
+  for (const [ttl, rows] of [[`Sales by month (${year})`, monthsThis], [`Sales by month (${year - 1})`, monthsLast]] as const) {
+    page = doc.addPage([W, H]); banner(); y = H - 110;
+    page.drawText(ttl, { x: (W - bold.widthOfTextAtSize(ttl, 16)) / 2, y, size: 16, font: bold, color: NAVY });
+    page.drawLine({ start: { x: 40, y: y - 8 }, end: { x: W - 40, y: y - 8 }, thickness: 1, color: LINE });
+    y -= 32;
+    page.drawText("Month", { x: 50, y, size: 10, font: bold, color: NAVY });
+    right("Orders", 240, y, 10, bold); right("Customers paid", 330, y, 10, bold); right("Sales tax", 405, y, 10, bold); right("Sales (no tax)", 495, y, 10, bold); right("Profit", W - 50, y, 10, bold);
+    y -= 8; page.drawLine({ start: { x: 40, y }, end: { x: W - 40, y }, thickness: 0.5, color: LINE }); y -= 16;
+    for (const r of rows) {
+      const f = r.kind === "month" ? font : bold;
+      if (r.kind !== "month") page.drawRectangle({ x: 40, y: y - 4, width: W - 80, height: 17, color: rgb(0.93, 0.95, 0.97) });
+      page.drawText(r.label, { x: 50, y, size: 10, font: f, color: NAVY });
+      right(String(r.orders), 240, y, 10, f); right(money(r.paid), 330, y, 10, f); right(money(r.tax), 405, y, 10, f, EMBER); right(money(r.sales), 495, y, 10, f); right(money(r.profit), W - 50, y, 10, f, r.profit >= 0 ? GREEN : EMBER);
+      y -= 19;
+    }
   }
   const last = doc.getPages()[doc.getPageCount() - 1];
   last.drawText("Sales tax and Michigan income tax use real statutory rates; federal income tax is a planning estimate. Confirm exact amounts with your tax preparer.", { x: 40, y: 24, size: 7, font, color: GRAY });
