@@ -78,13 +78,13 @@ export async function GET() {
     page.drawLine({ start: { x: 40, y: y - 8 }, end: { x: W - 40, y: y - 8 }, thickness: 1, color: LINE });
     y -= 32;
     page.drawText("Month", { x: 50, y, size: 10, font: bold, color: NAVY });
-    right("Orders", 280, y, 10, bold); right("Customers paid", 380, y, 10, bold); right("Sales tax", 470, y, 10, bold); right("Sales (no tax)", W - 50, y, 10, bold);
+    right("Orders", 240, y, 10, bold); right("Customers paid", 330, y, 10, bold); right("Sales tax", 405, y, 10, bold); right("Sales (no tax)", 495, y, 10, bold); right("Profit", W - 50, y, 10, bold);
     y -= 8; page.drawLine({ start: { x: 40, y }, end: { x: W - 40, y }, thickness: 0.5, color: LINE }); y -= 16;
     for (const r of rows) {
       const f = r.kind === "month" ? font : bold;
       if (r.kind !== "month") page.drawRectangle({ x: 40, y: y - 4, width: W - 80, height: 17, color: rgb(0.93, 0.95, 0.97) });
       page.drawText(r.label, { x: 50, y, size: 10, font: f, color: NAVY });
-      right(String(r.orders), 280, y, 10, f); right(money(r.paid), 380, y, 10, f); right(money(r.tax), 470, y, 10, f, EMBER); right(money(r.sales), W - 50, y, 10, f);
+      right(String(r.orders), 240, y, 10, f); right(money(r.paid), 330, y, 10, f); right(money(r.tax), 405, y, 10, f, EMBER); right(money(r.sales), 495, y, 10, f); right(money(r.profit), W - 50, y, 10, f, r.profit >= 0 ? GREEN : EMBER);
       y -= 19;
     }
   }

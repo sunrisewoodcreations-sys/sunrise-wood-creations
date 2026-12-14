@@ -39,6 +39,8 @@ function MonthlyTable({ title, rows }: { title: string; rows: MonthRow[] }) {
               <th className="text-right px-4 py-3">Customers paid</th>
               <th className="text-right px-4 py-3">Sales tax</th>
               <th className="text-right px-4 py-3">Sales (no tax)</th>
+              <th className="text-right px-4 py-3">Profit</th>
+              <th className="text-left px-4 py-3">Download PDF</th>
             </tr>
           </thead>
           <tbody>
@@ -49,11 +51,22 @@ function MonthlyTable({ title, rows }: { title: string; rows: MonthRow[] }) {
                 <td className="px-4 py-2.5 text-right text-[#1E3A5F]/70">{money(r.paid)}</td>
                 <td className="px-4 py-2.5 text-right text-ember">{money(r.tax)}</td>
                 <td className="px-4 py-2.5 text-right text-[#1E3A5F]">{money(r.sales)}</td>
+                <td className={`px-4 py-2.5 text-right ${r.profit >= 0 ? "text-sage" : "text-ember"}`}>{money(r.profit)}</td>
+                <td className="px-4 py-2.5 whitespace-nowrap text-xs">
+                  {r.orders > 0 ? (
+                    <>
+                      <a href={`/api/reports/sales-by-item?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">Sales</a>
+                      <a href={`/api/reports/sales-by-item?groupBy=customer&period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">By customer</a>
+                      <a href={`/api/reports/gross-sales?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline">Gross</a>
+                    </>
+                  ) : <span className="text-[#1E3A5F]/30">no sales</span>}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <p className="text-xs text-[#1E3A5F]/50 mt-2">Profit = sales minus the cost on that month's orders. The cedar from your whole-year pickets total is spread over the months by how much was sold in each.</p>
     </div>
   );
 }
