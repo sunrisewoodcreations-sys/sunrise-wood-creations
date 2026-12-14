@@ -7,12 +7,18 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const SALES_TAX_RATE = 0.06;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-export type MonthRow = { label: string; kind: "month" | "quarter" | "year"; orders: number; paid: number; tax: number; sales: number; profit: number; from: string; to: string };
+export type MonthRow = { label: string; kind: "month" | "quarter" | "year"; orders: number; paid: number; tax: number; sales: number; profit: number; cost: number; pickets: number; michigan: number; federal: number; takeHome: number; from: string; to: string };
+
+export type TaxPercents = { michigan: number; federal: number };
 
 // Sales for each month of a year (money in dollars), with a subtotal after every quarter and a
 // year total. "Sales" is what customers paid minus the sales tax (untaxed delivery fees stay in).
 // Orders count in the month they were picked up, same as every other report.
-export async function loadMonthlySales(supabase: ReturnType<typeof createClient>, year: number): Promise<MonthRow[]> {
+export async function loadMonthlySales(supabase: ReturnType<typeof createClient>, year: number, pct: TaxPercents = { michigan: 4.25, federal: 15.3 }): Promise<MonthRow[]> {
+  return (await loadMonthlySalesWithNote(supabase, year, pct)).rows;
+}
+
+export async function loadMonthlySalesWithNote(supabase: ReturnType<typeof createClient>, year: number, pct: TaxPercents): Promise<{ rows: MonthRow[]; note: string }> {
   const start = easternMidnightUtc(year, 1, 1), end = easternMidnightUtc(year + 1, 1, 1);
   const { data: events } = await supabase.from("order_status_history").select("order_id, created_at")
     .eq("status", "picked_up").gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
@@ -45,8 +51,14 @@ export async function loadMonthlySales(supabase: ReturnType<typeof createClient>
   const monthTotals = await Promise.all(Array.from({ length: 12 }, (_, m) =>
     getPeriodTotals(supabase, easternMidnightUtc(year, m + 1, 1), easternMidnightUtc(m === 11 ? year + 1 : year, m === 11 ? 1 : m + 2, 1))));
   const trackedCedarCents = monthTotals.reduce((n, t) => n + t.cedarCents, 0);
-  let yearlyExtra = 0;
-  try { const yc = await getYearlyCedar(createAdminClient(), year, trackedCedarCents); if (yc) yearlyExtra = yc.extraCents / 100; } catch (e) { console.error("Yearly cedar failed:", e); }
+  let yearlyExtra = 0, yearlyPickets = 0, note = "";
+  try {
+    const yc = await getYearlyCedar(createAdminClient(), year, trackedCedarCents);
+    if (yc) {
+      yearlyExtra = yc.extraCents / 100; yearlyPickets = yc.pickets;
+      if (yc.short > 0) note = `${yc.short} of your ${yc.pickets} pickets are more than the pallets you've logged, so they're priced at your average cost per picket.`;
+    }
+  } catch (e) { console.error("Yearly cedar failed:", e); }
   const salesOf = (b: { paid: number; exempt: number }) => (b.paid - b.exempt) / (1 + SALES_TAX_RATE) + b.exempt;
   const yearSales = buckets.reduce((n, b) => n + salesOf(b), 0);
   const costOfMonth = buckets.map((b, m) => monthTotals[m].cost + (yearSales > 0 ? yearlyExtra * (salesOf(b) / yearSales) : 0));
@@ -55,7 +67,12 @@ export async function loadMonthlySales(supabase: ReturnType<typeof createClient>
   const mk = (label: string, kind: MonthRow["kind"], b: { orders: number; paid: number; exempt: number }, months: number[]): MonthRow => {
     const sales = salesOf(b);
     const cost = months.reduce((n, m) => n + costOfMonth[m], 0);
-    return { label, kind, orders: b.orders, paid: b.paid, tax: b.paid - sales, sales, profit: sales - cost,
+    const profit = sales - cost;
+    const michigan = profit > 0 ? profit * (pct.michigan / 100) : 0;
+    const federal = profit > 0 ? profit * (pct.federal / 100) : 0;
+    let pickets = months.reduce((n, m) => n + monthTotals[m].picketsUsed, 0);
+    if (kind === "year") pickets = Math.max(pickets, yearlyPickets);
+    return { label, kind, orders: b.orders, paid: b.paid, tax: b.paid - sales, sales, profit, cost, pickets, michigan, federal, takeHome: profit - michigan - federal,
       from: `${year}-${pad(months[0] + 1)}-01`, to: `${year}-${pad(months[months.length - 1] + 1)}-${pad(lastDay(months[months.length - 1]))}` };
   };
   const sum = (arr: typeof buckets) => arr.reduce((a, b) => ({ orders: a.orders + b.orders, paid: a.paid + b.paid, exempt: a.exempt + b.exempt }), { orders: 0, paid: 0, exempt: 0 });
@@ -65,5 +82,5 @@ export async function loadMonthlySales(supabase: ReturnType<typeof createClient>
     out.push(mk(`Q${q + 1} total`, "quarter", sum(buckets.slice(q * 3, q * 3 + 3)), [q * 3, q * 3 + 1, q * 3 + 2]));
   }
   out.push(mk(`${year} total`, "year", sum(buckets), Array.from({ length: 12 }, (_, i) => i)));
-  return out;
+  return { rows: out, note };
 }

@@ -18,7 +18,7 @@ export async function GET() {
   const federalPercent = Number(settings?.federal_income_tax_percent) || 15.3;
 
   const { year, sections } = await loadSummarySections(supabase, new Date());
-  const [monthsThis, monthsLast] = await Promise.all([loadMonthlySales(supabase, year), loadMonthlySales(supabase, year - 1)]);
+  const [monthsThis, monthsLast] = await Promise.all([loadMonthlySales(supabase, year, { michigan: michiganPercent, federal: federalPercent }), loadMonthlySales(supabase, year - 1, { michigan: michiganPercent, federal: federalPercent })]);
 
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { easternMidnightUtc } from "@/lib/reportDates";
-import { loadMonthlySales, type MonthRow } from "@/lib/monthlySales";
-import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor, loadSummarySections } from "@/lib/reportSummary";
+import { loadMonthlySalesWithNote, type MonthRow } from "@/lib/monthlySales";
+import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor } from "@/lib/reportSummary";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const SALES_TAX_RATE = 0.06;
@@ -25,72 +25,67 @@ function SummaryBox({ label, value, color }: { label: string; value: string; col
   );
 }
 
-function MonthlyTable({ title, rows }: { title: string; rows: MonthRow[] }) {
-  const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function MonthlyTable({ title, rows, note, michiganPercent, federalPercent }: { title: string; rows: MonthRow[]; note?: string; michiganPercent: number; federalPercent: number }) {
+  const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const th = "px-3 py-3 text-right whitespace-nowrap";
+  const td = "px-3 py-2.5 text-right whitespace-nowrap";
   return (
     <div className="mb-10">
-      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{title}</h2>
+      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-2">{title}</h2>
+      <p className="text-xs text-[#1E3A5F]/50 text-center mb-3 sm:hidden">Swipe the table sideways to see every column.</p>
       <div className="overflow-x-auto bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm">
-        <table className="w-full text-base">
+        <table className="w-full text-sm sm:text-base border-separate border-spacing-0">
           <thead>
-            <tr className="bg-[#1E3A5F] text-white text-xs uppercase tracking-wide">
-              <th className="text-left px-4 py-3">Month</th>
-              <th className="text-right px-4 py-3">Orders</th>
-              <th className="text-right px-4 py-3">Customers paid</th>
-              <th className="text-right px-4 py-3">Sales tax</th>
-              <th className="text-right px-4 py-3">Sales (no tax)</th>
-              <th className="text-right px-4 py-3">Profit</th>
-              <th className="text-left px-4 py-3">Download PDF</th>
+            <tr className="bg-[#1E3A5F] text-white text-[11px] sm:text-xs uppercase tracking-wide">
+              <th className="px-3 py-3 text-left whitespace-nowrap sticky left-0 z-10 bg-[#1E3A5F]">Month</th>
+              <th className={th}>Orders</th>
+              <th className={th}>Customers paid</th>
+              <th className={th}>Sales (no tax)</th>
+              <th className={th}>Materials &amp; parts</th>
+              <th className={th}>Profit</th>
+              <th className={th}>Pickets used</th>
+              <th className={th}>Sales tax owed</th>
+              <th className={th}>MI income tax ({michiganPercent}%)</th>
+              <th className={th}>Federal tax ({federalPercent}%)</th>
+              <th className={th}>Take-home</th>
+              <th className="px-3 py-3 text-left whitespace-nowrap">Download PDF</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={i} className={`border-t border-[#1E3A5F]/10 ${r.kind === "year" ? "bg-[#1E3A5F]/10 font-bold" : r.kind === "quarter" ? "bg-[#1E3A5F]/5 font-semibold" : ""}`}>
-                <td className="px-4 py-2.5 text-[#1E3A5F]">{r.label}</td>
-                <td className="px-4 py-2.5 text-right text-[#1E3A5F]/70">{r.orders}</td>
-                <td className="px-4 py-2.5 text-right text-[#1E3A5F]/70">{money(r.paid)}</td>
-                <td className="px-4 py-2.5 text-right text-ember">{money(r.tax)}</td>
-                <td className="px-4 py-2.5 text-right text-[#1E3A5F]">{money(r.sales)}</td>
-                <td className={`px-4 py-2.5 text-right ${r.profit >= 0 ? "text-sage" : "text-ember"}`}>{money(r.profit)}</td>
-                <td className="px-4 py-2.5 whitespace-nowrap text-xs">
-                  {r.orders > 0 ? (
-                    <>
-                      <a href={`/api/reports/sales-by-item?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">Sales</a>
-                      <a href={`/api/reports/sales-by-item?groupBy=customer&period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">By customer</a>
-                      <a href={`/api/reports/gross-sales?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline">Gross</a>
-                    </>
-                  ) : <span className="text-[#1E3A5F]/30">no sales</span>}
-                </td>
-              </tr>
-            ))}
+            {rows.map((r, i) => {
+              const bg = r.kind === "year" ? "bg-[#dfe5ee]" : r.kind === "quarter" ? "bg-[#eef1f6]" : "bg-white";
+              const strong = r.kind === "month" ? "" : r.kind === "year" ? "font-bold" : "font-semibold";
+              const cell = `border-t border-[#1E3A5F]/10 ${bg} ${strong}`;
+              return (
+                <tr key={i}>
+                  <td className={`${cell} px-3 py-2.5 text-left whitespace-nowrap text-[#1E3A5F] sticky left-0 z-10`}>{r.label}</td>
+                  <td className={`${cell} ${td} text-[#1E3A5F]/70`}>{r.orders}</td>
+                  <td className={`${cell} ${td} text-[#1E3A5F]/70`}>{money(r.paid)}</td>
+                  <td className={`${cell} ${td} text-[#1E3A5F]`}>{money(r.sales)}</td>
+                  <td className={`${cell} ${td} text-ember`}>{r.cost > 0 ? `-${money(r.cost)}` : money(0)}</td>
+                  <td className={`${cell} ${td} ${r.profit >= 0 ? "text-sage" : "text-ember"}`}>{money(r.profit)}</td>
+                  <td className={`${cell} ${td} text-[#1E3A5F]/70`}>{r.pickets}</td>
+                  <td className={`${cell} ${td} text-ember`}>{money(r.tax)}</td>
+                  <td className={`${cell} ${td} text-ember`}>{money(r.michigan)}</td>
+                  <td className={`${cell} ${td} text-ember`}>{money(r.federal)}</td>
+                  <td className={`${cell} ${td} ${r.takeHome >= 0 ? "text-sage" : "text-ember"}`}>{money(r.takeHome)}</td>
+                  <td className={`${cell} px-3 py-2.5 whitespace-nowrap text-xs font-normal`}>
+                    {r.orders > 0 ? (
+                      <>
+                        <a href={`/api/reports/sales-by-item?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">Sales</a>
+                        <a href={`/api/reports/sales-by-item?groupBy=customer&period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline mr-3">By customer</a>
+                        <a href={`/api/reports/gross-sales?period=custom&from=${r.from}&to=${r.to}`} className="font-semibold text-[#1E3A5F] underline">Gross</a>
+                      </>
+                    ) : <span className="text-[#1E3A5F]/30">no sales</span>}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-[#1E3A5F]/50 mt-2">Profit = sales minus the cost on that month's orders. The cedar from your whole-year pickets total is spread over the months by how much was sold in each.</p>
-    </div>
-  );
-}
-
-function PeriodBoxes({ title, totals, tax, picketsLabel, michiganPercent, federalPercent, note }: {
-  title: string;
-  totals: { revenue: number; exempt: number; profit: number; picketsUsed: number; materialsCost: number };
-  tax: { salesTax: number; michiganTax: number; federalTax: number; takeHome: number };
-  picketsLabel: string; michiganPercent: number; federalPercent: number; note?: string;
-}) {
-  return (
-    <div className="mb-10">
-      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{title}</h2>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <SummaryBox label="Revenue (without sales tax)" value={`$${(totals.revenue - tax.salesTax).toFixed(2)}`} />
-        <SummaryBox label="What you actually made (profit)" value={`$${totals.profit.toFixed(2)}`} color={totals.profit >= 0 ? "text-sage" : "text-ember"} />
-        <SummaryBox label={picketsLabel} value={`${totals.picketsUsed}`} />
-        <SummaryBox label="Materials & parts cost" value={`-$${totals.materialsCost.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Sales tax owed (6% MI)" value={`$${tax.salesTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Michigan income tax (${michiganPercent}%)`} value={`$${tax.michiganTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label={`Federal income tax (${federalPercent}%)`} value={`$${tax.federalTax.toFixed(2)}`} color="text-ember" />
-        <SummaryBox label="Take-home (after all tax)" value={`$${tax.takeHome.toFixed(2)}`} color={tax.takeHome >= 0 ? "text-sage" : "text-ember"} />
-      </div>
-      {note && <p className="text-sm text-ember mt-2 text-center">{note}</p>}
+      {note && <p className="text-xs text-ember mt-2 text-center">{note}</p>}
+      <p className="text-xs text-[#1E3A5F]/50 mt-2">Profit = sales minus the cost on that month's orders. The cedar from your whole-year pickets total is spread over the months by how much was sold in each, and the year row shows that whole-year pickets number. Income tax and take-home are figured from each row's own profit.</p>
     </div>
   );
 }
@@ -126,11 +121,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     }
   }
 
-  const [{ sections }, customTotals, monthsThisYear, monthsLastYear] = await Promise.all([
-    loadSummarySections(supabase, now),
+  const [customTotals, monthsThisYear, monthsLastYear] = await Promise.all([
     customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
-    loadMonthlySales(supabase, year),
-    loadMonthlySales(supabase, year - 1)
+    loadMonthlySalesWithNote(supabase, year, { michigan: michiganPercent, federal: federalPercent }),
+    loadMonthlySalesWithNote(supabase, year - 1, { michigan: michiganPercent, federal: federalPercent })
   ]);
   const taxFigures = (totals: { revenue: number; exempt: number; profit: number }) => taxFiguresFor(totals, michiganPercent, federalPercent);
 
@@ -278,16 +272,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <div className="mb-6 flex justify-center">
         <a href="/api/reports/summary" className="bg-[#1E3A5F] text-white rounded-md px-5 py-3 text-sm font-semibold">Download all these totals (PDF)</a>
       </div>
-      <MonthlyTable title={`Sales by month (${year})`} rows={monthsThisYear} />
-      <MonthlyTable title={`Sales by month (${year - 1})`} rows={monthsLastYear} />
-      {sections.map((sec, i) => sec.totals ? (
-        <PeriodBoxes key={i} title={sec.title} totals={sec.totals} tax={taxFigures(sec.totals)} picketsLabel={sec.picketsLabel} michiganPercent={michiganPercent} federalPercent={federalPercent} note={sec.note} />
-      ) : (
-        <div key={i} className="mb-8">
-          <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-4">{sec.title}</h2>
-          <p className="text-base text-[#1E3A5F]/40 text-center">Hasn't started yet.</p>
-        </div>
-      ))}
+      <MonthlyTable title={`${year} by month`} rows={monthsThisYear.rows} note={monthsThisYear.note} michiganPercent={michiganPercent} federalPercent={federalPercent} />
+      <MonthlyTable title={`${year - 1} by month`} rows={monthsLastYear.rows} note={monthsLastYear.note} michiganPercent={michiganPercent} federalPercent={federalPercent} />
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you
