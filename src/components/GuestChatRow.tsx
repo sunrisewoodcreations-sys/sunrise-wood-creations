@@ -32,6 +32,7 @@ export default function GuestChatRow({ guest }: { guest: any }) {
       <div className="flex items-center justify-between mb-1">
         <div className="text-sm font-semibold text-[#1E3A5F]">
           {guest.name} <span className="font-normal text-[#1E3A5F]/50">({guest.email})</span>
+          {guest.visitor_location && <div className="text-xs font-normal text-[#1E3A5F]/50">Near {guest.visitor_location} (approximate)</div>}
         </div>
         <div className="text-xs font-mono text-[#1E3A5F]/40">
           {new Date(guest.created_at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}

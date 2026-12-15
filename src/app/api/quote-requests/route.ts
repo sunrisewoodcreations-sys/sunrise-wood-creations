@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendQuoteRequestNotice } from "@/lib/email";
+import { getVisitorLocation } from "@/lib/visitorLocation";
 import { getPlanterSizes, formatPrice } from "@/lib/planterSizes";
 
 // Public — no login required.
@@ -48,7 +49,8 @@ export async function POST(req: NextRequest) {
     budget: budget?.trim() || null,
     timeline: typeof timeline === "string" ? timeline.trim() || null : null,
     description: description.trim(),
-    reference_photo_url: referencePhotoUrl
+    reference_photo_url: referencePhotoUrl,
+    visitor_location: getVisitorLocation(req)
   });
 
   if (error) {
@@ -66,7 +68,8 @@ export async function POST(req: NextRequest) {
       budget,
       timeline,
       description: description.trim(),
-      referencePhotoUrl: referencePhotoUrl || undefined
+      referencePhotoUrl: referencePhotoUrl || undefined,
+      location: getVisitorLocation(req) || undefined
     });
   } catch (err) {
     console.error("Quote request notice failed to send:", err);
