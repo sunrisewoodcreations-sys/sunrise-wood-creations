@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getVisitorLocation } from "@/lib/visitorLocation";
 import { sendGuestMessageNotice } from "@/lib/email";
 
 // No login required — this is the public guest chat widget. Rate-limiting
@@ -17,7 +18,8 @@ export async function POST(req: NextRequest) {
   const { error } = await admin.from("guest_messages").insert({
     name: name.trim(),
     email: email.trim(),
-    body: body.trim()
+    body: body.trim(),
+    visitor_location: getVisitorLocation(req)
   });
 
   if (error) {
@@ -28,7 +30,8 @@ export async function POST(req: NextRequest) {
     await sendGuestMessageNotice({
       name: name.trim(),
       email: email.trim(),
-      body: body.trim()
+      body: body.trim(),
+      location: getVisitorLocation(req) || undefined
     });
   } catch (err) {
     console.error("Guest message notice failed to send:", err);

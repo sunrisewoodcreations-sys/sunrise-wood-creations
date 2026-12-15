@@ -917,6 +917,7 @@ export async function sendGuestMessageNotice(opts: {
   name: string;
   email: string;
   body: string;
+  location?: string;
 }) {
   const safeName = escapeHtml(opts.name);
   const safeBody = escapeHtml(opts.body);
@@ -927,6 +928,7 @@ export async function sendGuestMessageNotice(opts: {
       <p style="margin: 0 0 16px;">
         <strong>${safeName}</strong> (${escapeHtml(opts.email)}) sent a message through the website chat bubble:
       </p>
+      ${opts.location ? `<p style="margin: 0 0 12px; font-size: 13px; color: #8a7a6b;">Near: ${escapeHtml(opts.location)} (approximate)</p>` : ""}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 8px;">
         <tr>
           <td style="background-color: #F6EBDD; border-radius: 8px; padding: 14px 16px; font-style: italic; color: #6b4d1a;">
@@ -1013,6 +1015,7 @@ export async function sendQuoteRequestNotice(opts: {
   timeline?: string;
   description: string;
   referencePhotoUrl?: string;
+  location?: string;
 }) {
   const row = (label: string, value?: string) =>
     value ? `<p style="margin: 0 0 6px;"><strong>${label}:</strong> ${escapeHtml(value)}</p>` : "";
@@ -1024,6 +1027,7 @@ export async function sendQuoteRequestNotice(opts: {
       ${row("Name", opts.name)}
       ${row("Email", opts.email)}
       ${row("Phone", opts.phone)}
+      ${row("Near (approximate)", opts.location)}
       ${row("Product type", opts.productType)}
       ${row("Dimensions", opts.dimensions)}
       ${row("Wood type", opts.woodType)}

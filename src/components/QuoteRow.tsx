@@ -59,6 +59,7 @@ export default function QuoteRow({ quote }: { quote: any }) {
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-[#1E3A5F]/60 mb-3">
         {quote.phone && <div><strong>Phone:</strong> {quote.phone}</div>}
+        {quote.visitor_location && <div><strong>Near:</strong> {quote.visitor_location} <span className="text-[#1E3A5F]/40">(approximate)</span></div>}
         {quote.product_type && <div><strong>Type:</strong> {quote.product_type}</div>}
         {quote.dimensions && <div><strong>Size:</strong> {quote.dimensions}</div>}
         {quote.wood_type && <div><strong>Wood:</strong> {quote.wood_type}</div>}
