@@ -30,6 +30,7 @@ export default function QuoteRequestForm({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [productType, setProductType] = useState(initialProductType);
   const [dimensions, setDimensions] = useState("");
   const [planterSize, setPlanterSize] = useState(
@@ -84,7 +85,7 @@ export default function QuoteRequestForm({
       const res = await fetch("/api/quote-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone, productType, dimensions, planterSize: isPlanter ? planterSize : "", woodType, budget, timeline, description, referencePhotoUrl: photoUrl })
+        body: JSON.stringify({ name, email, phone, smsOptIn: smsOptIn && !!phone.trim(), productType, dimensions, planterSize: isPlanter ? planterSize : "", woodType, budget, timeline, description, referencePhotoUrl: photoUrl })
       });
 
       if (res.ok) {
@@ -123,6 +124,12 @@ export default function QuoteRequestForm({
         <div>
           <label htmlFor={`${uid}-phone`} className="block text-xs font-semibold text-walnut mb-1">Phone (optional)</label>
           <input id={`${uid}-phone`} value={phone} onChange={e => setPhone(e.target.value)} className="w-full border border-walnut/15 rounded-md px-3 py-2 text-sm" />
+          {phone.trim() && (
+            <label className="flex items-start gap-2 mt-2 text-xs text-walnut/70">
+              <input type="checkbox" className="w-auto mt-0.5" checked={smsOptIn} onChange={e => setSmsOptIn(e.target.checked)} />
+              <span>Yes, text me promotions from Sunrise Wood Creations at this number. Optional, not required to order. Message frequency varies. Message and data rates may apply. Reply STOP to cancel, HELP for help. See our <a href="/sms-terms" className="underline">Text Messaging Terms</a> and <a href="/privacy" className="underline">Privacy Policy</a>.</span>
+            </label>
+          )}
         </div>
         <div>
           <label htmlFor={`${uid}-type`} className="block text-xs font-semibold text-walnut mb-1">What are you thinking?</label>

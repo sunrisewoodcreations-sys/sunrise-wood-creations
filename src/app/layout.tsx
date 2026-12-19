@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Work_Sans, IBM_Plex_Mono } from "next/font/google";
-import { GoogleAnalytics } from "@next/third-parties/google";
+import { headers } from "next/headers";
+import AnalyticsConsent from "@/components/AnalyticsConsent";
+import { consentRequiredFor } from "@/lib/consentRegions";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_SITE_CONTENT } from "@/lib/siteContent";
 import "./globals.css";
@@ -95,6 +97,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  const consentRequired = consentRequiredFor(headers().get("x-vercel-ip-country"));
 
   return (
     <html lang="en">
@@ -106,12 +109,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
         />
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-white focus:text-walnut focus:px-4 focus:py-2 focus:rounded-md focus:shadow-lg">Skip to main content</a>
         {children}
         {/* Only renders once a real measurement ID is actually
             configured (site works completely normally without one —
             this is "prepared for GA4," not "requires GA4"), and never
             for an authenticated admin. */}
-        {gaId && !isAdminViewer && <GoogleAnalytics gaId={gaId} />}
+        {!isAdminViewer && <AnalyticsConsent gaId={gaId} required={consentRequired} />}
       </body>
     </html>
   );
