@@ -101,7 +101,6 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
           </p>
           <p className="text-xs text-[#1E3A5F]/60 mb-3">
             Promotional email: {customer.marketing_opt_out ? <span className="text-ember font-semibold">unsubscribed</span> : "subscribed"}
-            {" · "}Texts: {customer.sms_opt_in ? <span className="text-sage font-semibold">opted in{customer.sms_opt_in_at ? ` ${new Date(customer.sms_opt_in_at).toLocaleDateString("en-US", { timeZone: "America/New_York" })}` : ""}</span> : "no consent"}
           </p>
           <EditCustomerContactForm
             customerId={customer.id}

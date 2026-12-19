@@ -50,8 +50,7 @@ export async function POST(req: NextRequest) {
     timeline: typeof timeline === "string" ? timeline.trim() || null : null,
     description: description.trim(),
     reference_photo_url: referencePhotoUrl,
-    visitor_location: getVisitorLocation(req),
-    sms_opt_in: !!body.smsOptIn && !!phone?.trim()
+    visitor_location: getVisitorLocation(req)
   });
 
   if (error) {

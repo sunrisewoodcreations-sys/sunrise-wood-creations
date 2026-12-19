@@ -86,7 +86,6 @@ export default async function SiteFooter() {
             <Link href="/terms" className="py-2 hover:text-cream">Terms of Service</Link>
             <Link href="/refund-policy" className="py-2 hover:text-cream">Refund Policy</Link>
             <Link href="/disclaimer" className="py-2 hover:text-cream">Disclaimer</Link>
-            <Link href="/sms-terms" className="py-2 hover:text-cream">Text Messaging Terms</Link>
           </nav>
           &copy; {new Date().getFullYear()} Sunrise Wood Creations
         </div>

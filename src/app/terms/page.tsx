@@ -32,8 +32,8 @@ export default function TermsPage() {
       <h2>Limits of liability</h2>
       <p>The site and our products are provided as described, without any promises beyond those in our <a href="/refund-policy">Refund Policy</a>. To the fullest extent the law allows, our total responsibility for any claim is limited to the amount you paid for the item involved, and we are not liable for indirect or consequential losses. Nothing here limits rights you have under Michigan or federal law that cannot be limited.</p>
 
-      <h2>Texts and emails</h2>
-      <p>Our promotional emails always include an unsubscribe link. Text messages are only sent with your permission; see our <a href="/sms-terms">Text Messaging Terms</a>.</p>
+      <h2>Emails</h2>
+      <p>Our promotional emails always include an unsubscribe link.</p>
 
       <h2>Governing law</h2>
       <p>These terms are governed by the laws of the State of Michigan. Any dispute will be handled in the courts of Michigan.</p>
