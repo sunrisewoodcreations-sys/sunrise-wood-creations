@@ -43,7 +43,7 @@ export default async function PublicOrderPage({ params }: { params: { token: str
   return (
     <div className="min-h-screen bg-cream flex flex-col">
       <SiteHeader />
-      <main className="max-w-2xl mx-auto px-4 py-10 flex-1 w-full">
+      <main id="main-content" className="max-w-2xl mx-auto px-4 py-10 flex-1 w-full">
         <div className="bg-white border border-walnut/10 rounded-xl p-7">
           <h1 className="font-display text-2xl text-walnut mb-1">
             {productLabel(order.product_type as ProductType)} — {order.title}

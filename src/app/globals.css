@@ -29,3 +29,9 @@ body {
     margin: 0.5in;
   }
 }
+
+/* Keyboard users: always show where focus is. */
+:focus-visible {
+  outline: 3px solid #1E3A5F;
+  outline-offset: 2px;
+}

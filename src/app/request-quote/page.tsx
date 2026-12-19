@@ -18,7 +18,7 @@ export default async function RequestQuotePage({ searchParams }: { searchParams:
   return (
     <div>
       <SiteHeader />
-      <main>
+      <main id="main-content">
       <section className="max-w-2xl mx-auto px-6 py-16">
         <h1 className="font-display text-3xl text-walnut mb-2">Request a custom quote</h1>
         <p className="text-walnut/70 mb-8">

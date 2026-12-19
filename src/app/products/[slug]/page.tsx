@@ -250,7 +250,7 @@ export default async function ProductPage({ params }: { params: { slug: string }
         />
       )}
       <SiteHeader />
-      <main>
+      <main id="main-content">
       <section className="max-w-5xl mx-auto px-6 py-16">
         <Link href="/" className="text-sm text-walnut/70 mb-4 inline-block">← All products</Link>
         <div className="mb-8 sm:mb-10">
