@@ -142,7 +142,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       label: "Reports",
       links: [
         { href: "/admin/reports", label: "Reports" },
-        { href: "/admin/reports/year-over-year", label: "This Year vs Last Year" }
+        { href: "/admin/reports/year-over-year", label: "This Year vs Last Year" },
+        ...(profile?.is_demo_account ? [] : [{ href: "/admin/cash", label: "Cash Management" }])
       ]
     },
     {
@@ -169,7 +170,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="min-h-screen md:flex bg-white">
       <AdminMobileNav dashboardLink={dashboardLink} quickLinks={quickLinks} categories={categories} firstName={firstName} onSignOut={signOut} />
 
-      <div className="hidden md:block w-60 bg-[#1E3A5F] text-white/80 px-4 py-4 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
+      <div className="hidden md:block print:hidden w-60 bg-[#1E3A5F] text-white/80 px-4 py-4 flex-shrink-0 md:sticky md:top-0 md:self-start md:h-screen md:overflow-y-auto">
         <Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 rounded-md px-3 py-1.5 mb-3">
           ← Main page
         </Link>

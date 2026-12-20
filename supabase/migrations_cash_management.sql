@@ -1,0 +1,6 @@
+-- Cash Management (applied via Supabase MCP 2026-12-19). All additive: new tables + a private storage bucket.
+-- cash_transactions: withdrawals, deposits (linked to a withdrawal via original_txn_id), transfers, adjustments.
+-- Nothing is ever deleted: a transaction is "voided" with a reason, and every change is written to cash_audit_log.
+-- Outstanding balances and year-end carryforward are computed from these rows, so nothing needs resetting each year.
+-- (Full statements were applied through the Supabase MCP: cash_transactions, cash_attachments,
+--  cash_audit_log, cash_txn_seq, RLS enabled with no public policies, private bucket "cash-attachments".)
