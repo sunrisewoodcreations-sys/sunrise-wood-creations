@@ -44,7 +44,7 @@ export default async function AccountQuotesPage() {
   return (
     <div className="min-h-screen flex flex-col bg-cream">
       <SiteHeader />
-      <main className="flex-1 max-w-4xl mx-auto px-4 py-10 w-full">
+      <main id="main-content" className="flex-1 max-w-4xl mx-auto px-4 py-10 w-full">
         <Link href="/account" className="text-sm text-walnut/60 mb-4 inline-block">← Back to your orders</Link>
         <h1 className="font-display text-2xl text-walnut mb-1">Your Quotes</h1>
         <p className="text-sm text-walnut/60 mb-6">Every quote we've sent you, and any you've accepted or declined.</p>

@@ -63,7 +63,8 @@ export async function sendCampaignNow(campaignId: string, opts?: { testEmailOver
         appliesToDisplay: appliesToDisplay(coupon),
         isPreview: isTest,
         contactPhone: contact.phone,
-        contactEmail: contact.email
+        contactEmail: contact.email,
+        recipientId: recipient.id
       });
       sentCount++;
       if (!isTest) {

@@ -41,14 +41,14 @@ export async function getMatchingCustomers(spec: TargetingSpec, adminClient?: Re
     // exclusion, same reasoning, for consistency.
     const { data } = await admin
       .from("profiles").select("id, full_name, email, phone")
-      .in("id", spec.customerIds).eq("role", "customer").eq("is_demo_account", false);
+      .in("id", spec.customerIds).eq("role", "customer").eq("is_demo_account", false).eq("marketing_opt_out", false);
     return data || [];
   }
 
   if (spec.type === "all") {
     const { data } = await admin
       .from("profiles").select("id, full_name, email, phone")
-      .eq("role", "customer").eq("is_demo_account", false);
+      .eq("role", "customer").eq("is_demo_account", false).eq("marketing_opt_out", false);
     return applyExclusions(data || []);
   }
 
@@ -81,7 +81,7 @@ export async function getMatchingCustomers(spec: TargetingSpec, adminClient?: Re
   if (customerIdSet.size === 0) return [];
   const { data } = await admin
     .from("profiles").select("id, full_name, email, phone")
-    .in("id", Array.from(customerIdSet)).eq("role", "customer");
+    .in("id", Array.from(customerIdSet)).eq("role", "customer").eq("marketing_opt_out", false);
   return applyExclusions(data || []);
 }
 
@@ -113,6 +113,7 @@ export async function searchCustomers(query: string, adminClient?: ReturnType<ty
     .from("profiles").select("id, full_name, email, phone")
     .eq("role", "customer")
     .eq("is_demo_account", false)
+    .eq("marketing_opt_out", false)
     .or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
     .limit(50);
   return data || [];

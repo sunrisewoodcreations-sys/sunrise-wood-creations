@@ -4,6 +4,7 @@ import { emailProductName, formatOrderNumber } from "./orderDisplay";
 import { invoiceFileName } from "./invoiceNames";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { unsubscribeUrl, oneClickUnsubscribeUrl } from "@/lib/unsubscribe";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 // Every customer-facing email (order updates, invoices, quotes, ...) comes
@@ -32,6 +33,7 @@ async function sendViaResend(
   payload: {
     from: string; to: string; subject: string; html: string; replyTo?: string;
     attachments?: { filename: string; content: string }[]; emailType: string; orderId?: string;
+    headers?: Record<string, string>;
     // Set by a caller that already knows, from the actual database record
     // being emailed about (an order/quote's own is_demo column, or a
     // customer profile's is_demo_account), that this send is about a
@@ -216,6 +218,8 @@ function shell(opts: {
   buttons?: EmailButton[];
   contactPhone?: string;
   contactEmail?: string;
+  // Only promotional emails pass this: adds the unsubscribe link and mailing location the law requires.
+  unsubscribeUrl?: string;
 }) {
   // Multiple buttons (used by the quote email's View/Accept/Decline) is
   // additive — every existing caller still just passes buttonText/buttonUrl
@@ -281,7 +285,8 @@ function shell(opts: {
               <p style="margin: 0 0 14px; font-size: 11px; color: #a89684;">
                 This is an automated email, so replies sent directly to it aren't seen — if you need help with your order, please call or email us above.
               </p>
-              <p style="margin: 0; font-size: 12px; color: #8a7a6b; font-weight: bold;">Sunrise Wood Creations</p>
+              ${opts.unsubscribeUrl ? `<p style="margin: 0 0 14px; font-size: 12px; color: #74655B;">You&rsquo;re getting this because you&rsquo;ve ordered from or contacted Sunrise Wood Creations. <a href="${opts.unsubscribeUrl}" style="color: #1E3A5F; font-weight: 600;">Unsubscribe</a> from promotional emails any time.</p>` : ""}
+              <p style="margin: 0; font-size: 12px; color: #8a7a6b; font-weight: bold;">Sunrise Wood Creations${opts.unsubscribeUrl ? ` &bull; ${process.env.SHOP_MAILING_ADDRESS || "Lawrence, Michigan"}` : ""}</p>
               <p style="margin: 2px 0 0; font-size: 11px; color: #a89684;">Handmade in Michigan &bull; Built to order &bull; Local pickup</p>
             </td>
           </tr>
@@ -1423,6 +1428,8 @@ export async function sendCampaignEmail(opts: {
   isPreview?: boolean;
   contactPhone?: string;
   contactEmail?: string;
+  // Recipient's profile id, used to build their personal unsubscribe link.
+  recipientId?: string;
 }) {
   const tokens = {
     first_name: opts.customerFirstName,
@@ -1445,6 +1452,7 @@ export async function sendCampaignEmail(opts: {
     preheader: heading,
     contactPhone: opts.contactPhone,
     contactEmail: opts.contactEmail,
+    unsubscribeUrl: opts.recipientId && opts.recipientId !== "preview" ? unsubscribeUrl(opts.recipientId) : `${SITE_URL}/unsubscribe`,
     bodyHtml: `
       <h1 style="margin: 0 0 20px; font-family: Georgia, 'Times New Roman', serif; font-size: 22px; color: #1E3A5F;">${escapeHtml(heading)}</h1>
       ${bodyHtml}
@@ -1467,6 +1475,10 @@ export async function sendCampaignEmail(opts: {
     emailType: "sendCampaignEmail",
     from: FROM,
     to: opts.toEmail,
+    headers: opts.recipientId && opts.recipientId !== "preview" ? {
+      "List-Unsubscribe": `<${oneClickUnsubscribeUrl(opts.recipientId)}>, <mailto:${opts.contactEmail || DEFAULT_CONTACT_EMAIL}?subject=unsubscribe>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"
+    } : undefined,
     subject: opts.isPreview ? `[PREVIEW] ${subject}` : subject,
     html
   });

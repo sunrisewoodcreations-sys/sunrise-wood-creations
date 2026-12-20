@@ -29,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly" as const,
       priority: slug === "planter-boxes" ? 0.95 : 0.8
     })),
-    { url: `${SITE_URL}/request-quote`, changeFrequency: "monthly", priority: 0.7 }
+    { url: `${SITE_URL}/request-quote`, changeFrequency: "monthly", priority: 0.7 },
+    ...["privacy", "terms", "refund-policy", "disclaimer"].map(p => ({ url: `${SITE_URL}/${p}`, changeFrequency: "yearly" as const, priority: 0.2 }))
   ];
 }

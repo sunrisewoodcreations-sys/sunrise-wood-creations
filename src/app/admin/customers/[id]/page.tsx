@@ -99,6 +99,9 @@ export default async function CustomerDetailPage({ params }: { params: { id: str
           <p className="text-sm text-[#1E3A5F]/60 mb-3">
             {customer.has_real_email === false ? <span className="italic">No email on file</span> : customer.email}
           </p>
+          <p className="text-xs text-[#1E3A5F]/60 mb-3">
+            Promotional email: {customer.marketing_opt_out ? <span className="text-ember font-semibold">unsubscribed</span> : "subscribed"}
+          </p>
           <EditCustomerContactForm
             customerId={customer.id}
             initialFullName={customer.full_name}

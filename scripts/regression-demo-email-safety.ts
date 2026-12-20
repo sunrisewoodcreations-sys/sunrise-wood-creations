@@ -44,9 +44,10 @@ function makeFakeAdmin(rowsByTable: Record<string, FakeRow[]>) {
 }
 
 const PROFILES: FakeRow[] = [
-  { id: "real-1", full_name: "Real Customer One", email: "real1@example.com", phone: "5551112222", role: "customer", is_demo_account: false },
-  { id: "real-2", full_name: "Real Customer Two", email: "real2@example.com", phone: "5553334444", role: "customer", is_demo_account: false },
-  { id: "demo-cust-1", full_name: "Demo Test Customer", email: "demo-customer@example.com", phone: "5559998888", role: "customer", is_demo_account: true }
+  { id: "real-1", full_name: "Real Customer One", email: "real1@example.com", phone: "5551112222", role: "customer", is_demo_account: false, marketing_opt_out: false },
+  { id: "real-2", full_name: "Real Customer Two", email: "real2@example.com", phone: "5553334444", role: "customer", is_demo_account: false, marketing_opt_out: false },
+  { id: "unsub-1", full_name: "Unsubscribed Customer", email: "unsub@example.com", phone: "5550001111", role: "customer", is_demo_account: false, marketing_opt_out: true },
+  { id: "demo-cust-1", full_name: "Demo Test Customer", email: "demo-customer@example.com", phone: "5559998888", role: "customer", is_demo_account: true, marketing_opt_out: false }
 ];
 
 async function test(label: string, fn: () => Promise<void> | void) {
@@ -81,6 +82,14 @@ async function main() {
     const result = await getMatchingCustomers({ type: "all" }, admin);
     assert.ok(result.every(c => c.id !== "demo-cust-1"), "demo customer leaked into \"all\" targeting");
     assert.equal(result.length, 2);
+  });
+
+  await test("Customers who unsubscribed from marketing email are never targeted", async () => {
+    const admin = makeFakeAdmin({ profiles: PROFILES });
+    const all = await getMatchingCustomers({ type: "all" }, admin);
+    assert.ok(all.every(c => c.id !== "unsub-1"), "unsubscribed customer leaked into \"all\" targeting");
+    const manual = await getMatchingCustomers({ type: "manual", customerIds: ["unsub-1", "real-1"] }, admin);
+    assert.deepEqual(manual.map(c => c.id), ["real-1"]);
   });
 
   // --- 2. Customer search (feeds the manual-picker UI) ---

@@ -48,7 +48,7 @@ export default async function PublicQuotePage({
   return (
     <div className="min-h-screen flex flex-col bg-cream">
       <SiteHeader />
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         <PublicQuoteView
           token={params.token}
           quoteId={quote.id}

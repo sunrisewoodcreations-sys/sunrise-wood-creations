@@ -7,18 +7,21 @@ export default function NotificationPrefsForm({
   initialOrderUpdates,
   initialInvoices,
   initialProofs,
-  initialMessages
+  initialMessages,
+  initialMarketingEmails
 }: {
   initialOrderUpdates: boolean;
   initialInvoices: boolean;
   initialProofs: boolean;
   initialMessages: boolean;
+  initialMarketingEmails: boolean;
 }) {
   const router = useRouter();
   const [orderUpdates, setOrderUpdates] = useState(initialOrderUpdates);
   const [invoices, setInvoices] = useState(initialInvoices);
   const [proofs, setProofs] = useState(initialProofs);
   const [messages, setMessages] = useState(initialMessages);
+  const [marketingEmails, setMarketingEmails] = useState(initialMarketingEmails);
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -34,7 +37,8 @@ export default function NotificationPrefsForm({
         notifyOrderUpdates: orderUpdates,
         notifyInvoices: invoices,
         notifyProofs: proofs,
-        notifyMessages: messages
+        notifyMessages: messages,
+        marketingEmails
       })
     });
 
@@ -71,6 +75,12 @@ export default function NotificationPrefsForm({
         <input type="checkbox" className="w-auto" checked={messages} onChange={e => setMessages(e.target.checked)} />
         New messages from the shop
       </label>
+
+      <label className="flex items-center gap-2 text-sm text-walnut/80">
+        <input type="checkbox" className="w-auto" checked={marketingEmails} onChange={e => setMarketingEmails(e.target.checked)} />
+        Promotional emails (coupons and news)
+      </label>
+
 
       <button
         type="submit"

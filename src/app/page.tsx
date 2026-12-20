@@ -88,7 +88,7 @@ export default async function HomePage() {
   return (
     <div>
       <SiteHeader />
-      <main>
+      <main id="main-content">
 
       <section className="text-center px-6 pt-8 pb-2 sm:pt-12 md:pt-14 bg-gradient-to-b from-sawdust to-cream">
         <div className="mb-8 sm:mb-10">

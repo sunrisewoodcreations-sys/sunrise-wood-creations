@@ -12,7 +12,7 @@ export default async function AccountSettingsPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("notify_order_updates, notify_invoices, notify_proofs, notify_messages")
+    .select("notify_order_updates, notify_invoices, notify_proofs, notify_messages, marketing_opt_out")
     .eq("id", user.id)
     .single();
 
@@ -26,6 +26,7 @@ export default async function AccountSettingsPage() {
           initialInvoices={profile?.notify_invoices ?? true}
           initialProofs={profile?.notify_proofs ?? true}
           initialMessages={profile?.notify_messages ?? true}
+          initialMarketingEmails={!(profile?.marketing_opt_out ?? false)}
         />
       </div>
       <SiteFooter />
