@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { easternMidnightUtc } from "@/lib/reportDates";
+import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { loadMonthlySalesWithNote, type MonthRow } from "@/lib/monthlySales";
 import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor } from "@/lib/reportSummary";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -93,9 +94,7 @@ function MonthlyTable({ title, rows, note, michiganPercent, federalPercent }: { 
 export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string } }) {
   const supabase = createClient();
 
-  const { data: settings } = await supabase.from("report_settings").select("*").eq("id", 1).maybeSingle();
-  const michiganPercent = Number(settings?.michigan_income_tax_percent) || 4.25;
-  const federalPercent = Number(settings?.federal_income_tax_percent) || 15.3;
+  const taxTable = await loadTaxRateTable();
 
   const { year, month } = easternParts(new Date());
   const quarter = Math.floor((month - 1) / 3);
@@ -121,10 +120,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
     }
   }
 
+  // Each year uses its own saved rates, so changing one year never rewrites another.
+  const ratesThis = ratesForYear(taxTable, year);
+  const ratesLast = ratesForYear(taxTable, year - 1);
+  const customRates = ratesForYear(taxTable, toP?.y ?? year);
+  const michiganPercent = customRates.michigan;
+  const federalPercent = customRates.federal;
+
   const [customTotals, monthsThisYear, monthsLastYear] = await Promise.all([
     customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
-    loadMonthlySalesWithNote(supabase, year, { michigan: michiganPercent, federal: federalPercent }),
-    loadMonthlySalesWithNote(supabase, year - 1, { michigan: michiganPercent, federal: federalPercent })
+    loadMonthlySalesWithNote(supabase, year, { michigan: ratesThis.michigan, federal: ratesThis.federal }),
+    loadMonthlySalesWithNote(supabase, year - 1, { michigan: ratesLast.michigan, federal: ratesLast.federal })
   ]);
   const taxFigures = (totals: { revenue: number; exempt: number; profit: number }) => taxFiguresFor(totals, michiganPercent, federalPercent);
 
@@ -272,8 +278,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <div className="mb-6 flex justify-center">
         <a href="/api/reports/summary" className="bg-[#1E3A5F] text-white rounded-md px-5 py-3 text-sm font-semibold">Download all these totals (PDF)</a>
       </div>
-      <MonthlyTable title={`${year} by month`} rows={monthsThisYear.rows} note={monthsThisYear.note} michiganPercent={michiganPercent} federalPercent={federalPercent} />
-      <MonthlyTable title={`${year - 1} by month`} rows={monthsLastYear.rows} note={monthsLastYear.note} michiganPercent={michiganPercent} federalPercent={federalPercent} />
+      <MonthlyTable title={`${year} by month`} rows={monthsThisYear.rows} note={monthsThisYear.note} michiganPercent={ratesThis.michigan} federalPercent={ratesThis.federal} />
+      <MonthlyTable title={`${year - 1} by month`} rows={monthsLastYear.rows} note={monthsLastYear.note} michiganPercent={ratesLast.michigan} federalPercent={ratesLast.federal} />
 
       <p className="text-xs text-[#1E3A5F]/40 mb-6">
         Sales tax and Michigan income tax use real statutory rates. Federal income tax is a planning estimate you

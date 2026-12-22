@@ -101,7 +101,7 @@ export async function getPeriodTotals(supabase: ReturnType<typeof createClient>,
 }
 
 
-export type SummarySection = { title: string; picketsLabel: string; totals: PeriodTotals | null; note?: string };
+export type SummarySection = { title: string; year: number; picketsLabel: string; totals: PeriodTotals | null; note?: string };
 
 // Year to date, Q1..Q4 of this year and last year: the same numbers the Reports page shows.
 export async function loadSummarySections(supabase: ReturnType<typeof createClient>, now = new Date()): Promise<{ year: number; sections: SummarySection[] }> {
@@ -133,9 +133,9 @@ export async function loadSummarySections(supabase: ReturnType<typeof createClie
   return {
     year,
     sections: [
-      { title: `Year to date (${year})`, picketsLabel: "Pickets used (year)", totals: yearTotals, note: yearNote },
-      ...quarters.map((q, i) => ({ title: `Q${i + 1} ${year}`, picketsLabel: "Pickets on sold orders", totals: q })),
-      { title: `Last year (${year - 1})`, picketsLabel: "Pickets used", totals: lastYearTotals, note: lastNote }
+      { title: `Year to date (${year})`, year, picketsLabel: "Pickets used (year)", totals: yearTotals, note: yearNote },
+      ...quarters.map((q, i) => ({ title: `Q${i + 1} ${year}`, year, picketsLabel: "Pickets on sold orders", totals: q })),
+      { title: `Last year (${year - 1})`, year: year - 1, picketsLabel: "Pickets used", totals: lastYearTotals, note: lastNote }
     ]
   };
 }

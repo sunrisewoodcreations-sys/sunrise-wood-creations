@@ -24,8 +24,9 @@ export async function PATCH(req: NextRequest) {
     .from("report_settings")
     .update({
       frequency,
-      michigan_income_tax_percent: Math.max(0, Math.min(100, Number(michiganIncomeTaxPercent) || 0)),
-      federal_income_tax_percent: Math.max(0, Math.min(100, Number(federalIncomeTaxPercent) || 0)),
+      // The income-tax percentages now live per year (tax_rates_by_year); only touched here if sent explicitly.
+      ...(michiganIncomeTaxPercent !== undefined ? { michigan_income_tax_percent: Math.max(0, Math.min(100, Number(michiganIncomeTaxPercent) || 0)) } : {}),
+      ...(federalIncomeTaxPercent !== undefined ? { federal_income_tax_percent: Math.max(0, Math.min(100, Number(federalIncomeTaxPercent) || 0)) } : {}),
       recipient_email: recipientEmail.trim()
     })
     .eq("id", 1);
