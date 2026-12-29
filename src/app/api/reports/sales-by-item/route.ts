@@ -1,3 +1,4 @@
+import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { NextRequest, NextResponse } from "next/server";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { createClient } from "@/lib/supabase/server";
@@ -133,9 +134,9 @@ export async function GET(req: NextRequest) {
 
   const admin = createAdminClient();
 
-  const { data: settings } = await admin.from("report_settings").select("*").eq("id", 1).maybeSingle();
-  const michiganPercent = Number(settings?.michigan_income_tax_percent) || 4.25;
-  const federalPercent = Number(settings?.federal_income_tax_percent) || 15.3;
+  // Income-tax set-aside uses the rates saved for the year the report period ends in.
+  const rateYear = new Date(range.end.getTime() - 86400000).getUTCFullYear();
+  const { michigan: michiganPercent, federal: federalPercent } = ratesForYear(await loadTaxRateTable(admin), rateYear);
 
   let pickupQuery = admin
     .from("order_status_history")

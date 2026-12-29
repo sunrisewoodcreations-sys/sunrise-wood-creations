@@ -1,3 +1,4 @@
+import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { NextResponse } from "next/server";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { createClient } from "@/lib/supabase/server";
@@ -13,12 +14,10 @@ export async function GET() {
   const { data: adminProfile } = await supabase.from("profiles").select("role").eq("id", user?.id).single();
   if (adminProfile?.role !== "admin") return NextResponse.json({ error: "Not authorized" }, { status: 403 });
 
-  const { data: settings } = await createAdminClient().from("report_settings").select("*").eq("id", 1).maybeSingle();
-  const michiganPercent = Number(settings?.michigan_income_tax_percent) || 4.25;
-  const federalPercent = Number(settings?.federal_income_tax_percent) || 15.3;
+  const taxTable = await loadTaxRateTable();
 
   const { year, sections } = await loadSummarySections(supabase, new Date());
-  const [monthsThis, monthsLast] = await Promise.all([loadMonthlySales(supabase, year, { michigan: michiganPercent, federal: federalPercent }), loadMonthlySales(supabase, year - 1, { michigan: michiganPercent, federal: federalPercent })]);
+  const [monthsThis, monthsLast] = await Promise.all([loadMonthlySales(supabase, year, ratesForYear(taxTable, year)), loadMonthlySales(supabase, year - 1, ratesForYear(taxTable, year - 1))]);
 
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -52,6 +51,7 @@ export async function GET() {
       continue;
     }
     const t = sec.totals;
+    const { michigan: michiganPercent, federal: federalPercent } = ratesForYear(taxTable, sec.year);
     const tax = taxFigures(t, michiganPercent, federalPercent);
     const rows: [string, string, ReturnType<typeof rgb>][] = [
       ["Revenue (without sales tax)", money(t.revenue - tax.salesTax), NAVY],

@@ -1,3 +1,4 @@
+import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { sumCostParts } from "@/lib/costBreakdown";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -314,8 +315,7 @@ export async function generateAndSendFinancialReport(frequency: Frequency, now: 
   const totalProfit = totalNet - totalCost; // excludes sales tax
   const totalMaterialsCost = totalMaterialsCostCents / 100;
   const salesTaxOwed = totalRevenue - totalNet;
-  const michiganPercent = Number(settings.michigan_income_tax_percent) || 4.25;
-  const federalPercent = Number(settings.federal_income_tax_percent) || 15.3;
+  const { michigan: michiganPercent, federal: federalPercent } = ratesForYear(await loadTaxRateTable(admin), +period.endDateString.slice(0, 4));
   const michiganIncomeTaxOwed = totalProfit > 0 ? totalProfit * (michiganPercent / 100) : 0;
   const federalIncomeTaxOwed = totalProfit > 0 ? totalProfit * (federalPercent / 100) : 0;
 
