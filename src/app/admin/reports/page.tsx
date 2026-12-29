@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { easternMidnightUtc } from "@/lib/reportDates";
 import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
+import { loadPaymentMethodSummary, type MethodSummary } from "@/lib/paymentMethods";
 import { loadMonthlySalesWithNote, type MonthRow } from "@/lib/monthlySales";
 import { easternParts, getPeriodTotals, taxFigures as taxFiguresFor } from "@/lib/reportSummary";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -91,6 +92,38 @@ function MonthlyTable({ title, rows, note, michiganPercent, federalPercent }: { 
   );
 }
 
+function PaymentMethodTable({ s }: { s: MethodSummary }) {
+  const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return (
+    <div className="mb-10">
+      <h2 className="font-display text-2xl sm:text-3xl text-[#1E3A5F] text-center border-b border-[#1E3A5F]/15 pb-2 mb-3">{s.year} sales by payment method</h2>
+      <div className="overflow-x-auto bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm">
+        <table className="w-full text-sm sm:text-base min-w-[480px]">
+          <thead><tr className="bg-[#1E3A5F] text-white text-[11px] sm:text-xs uppercase tracking-wide">
+            <th className="px-3 py-3 text-left">Paid by</th><th className="px-3 py-3 text-right">Orders</th><th className="px-3 py-3 text-right">Payments</th><th className="px-3 py-3 text-right">Collected</th><th className="px-3 py-3 text-right">Share</th>
+          </tr></thead>
+          <tbody>
+            {s.rows.length === 0 && <tr><td colSpan={5} className="px-3 py-5 text-center text-[#1E3A5F]/50">No payments recorded on {s.year} sales yet.</td></tr>}
+            {s.rows.map(r => (
+              <tr key={r.method} className="border-t border-[#1E3A5F]/10">
+                <td className="px-3 py-2.5 text-[#1E3A5F]">{r.label}</td><td className="px-3 py-2.5 text-right">{r.orders}</td><td className="px-3 py-2.5 text-right">{r.payments}</td>
+                <td className="px-3 py-2.5 text-right">{money(r.dollars)}</td><td className="px-3 py-2.5 text-right text-[#1E3A5F]/60">{(r.share * 100).toFixed(1)}%</td>
+              </tr>
+            ))}
+            <tr className="border-t-2 border-[#1E3A5F]/30 font-bold bg-[#dfe5ee] text-[#1E3A5F]">
+              <td className="px-3 py-2.5">Total</td><td className="px-3 py-2.5 text-right">{s.totalOrders}</td><td className="px-3 py-2.5 text-right">{s.rows.reduce((n, r) => n + r.payments, 0)}</td><td className="px-3 py-2.5 text-right">{money(s.totalCollected)}</td><td />
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs text-[#1E3A5F]/60">
+        <span>{s.unpaidOrders > 0 ? `${s.unpaidOrders} sold order${s.unpaidOrders === 1 ? "" : "s"} still owe ${money(s.unpaidDollars)}.` : "Every sold order is paid in full."} An order paid in pieces counts under each method used. Collected includes sales tax.</span>
+        <span className="whitespace-nowrap"><a className="underline font-semibold text-[#1E3A5F] mr-3" href={`/api/reports/payment-methods?year=${s.year}`} target="_blank" rel="noreferrer">Download PDF</a><a className="underline font-semibold text-[#1E3A5F]" href={`/api/reports/payment-methods?year=${s.year}&format=csv`}>Excel (CSV)</a></span>
+      </div>
+    </div>
+  );
+}
+
 export default async function ReportsPage({ searchParams }: { searchParams: { from?: string; to?: string } }) {
   const supabase = createClient();
 
@@ -127,6 +160,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
   const michiganPercent = customRates.michigan;
   const federalPercent = customRates.federal;
 
+  const [payThis, payLast] = await Promise.all([loadPaymentMethodSummary(supabase, year), loadPaymentMethodSummary(supabase, year - 1)]);
   const [customTotals, monthsThisYear, monthsLastYear] = await Promise.all([
     customRange ? getPeriodTotals(supabase, customRange.start, customRange.end) : Promise.resolve(null),
     loadMonthlySalesWithNote(supabase, year, { michigan: ratesThis.michigan, federal: ratesThis.federal }),
@@ -286,6 +320,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
         control in Report Settings. Profit is after the 6% sales tax is taken out. Costs come from the top, frame, bags and design fee you enter on each cornhole order, the cost entered in Products, or picket usage
         logged on planter orders. Confirm exact amounts with your tax preparer.
       </p>
+
+      <PaymentMethodTable s={payThis} />
+      <PaymentMethodTable s={payLast} />
     </div>
   );
 }
