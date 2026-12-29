@@ -312,6 +312,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <div className="mb-6 flex justify-center">
         <a href="/api/reports/summary" className="bg-[#1E3A5F] text-white rounded-md px-5 py-3 text-sm font-semibold">Download all these totals (PDF)</a>
       </div>
+      <PaymentMethodTable s={payThis} />
+      <PaymentMethodTable s={payLast} />
+
       <MonthlyTable title={`${year} by month`} rows={monthsThisYear.rows} note={monthsThisYear.note} michiganPercent={ratesThis.michigan} federalPercent={ratesThis.federal} />
       <MonthlyTable title={`${year - 1} by month`} rows={monthsLastYear.rows} note={monthsLastYear.note} michiganPercent={ratesLast.michigan} federalPercent={ratesLast.federal} />
 
@@ -320,9 +323,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
         control in Report Settings. Profit is after the 6% sales tax is taken out. Costs come from the top, frame, bags and design fee you enter on each cornhole order, the cost entered in Products, or picket usage
         logged on planter orders. Confirm exact amounts with your tax preparer.
       </p>
-
-      <PaymentMethodTable s={payThis} />
-      <PaymentMethodTable s={payLast} />
     </div>
   );
 }
