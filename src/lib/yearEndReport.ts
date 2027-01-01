@@ -1,5 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from "pdf-lib";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { loadMonthlySalesWithNote, type MonthRow } from "@/lib/monthlySales";
 import { sendYearEndReportEmail } from "@/lib/email";
 
@@ -7,6 +8,8 @@ export type YearEnd = {
   year: number;
   rows: MonthRow[];            // 12 months + quarter rows + year total
   total: MonthRow;
+  michiganPercent: number;
+  federalPercent: number;
 };
 
 const NAVY = rgb(0.118, 0.227, 0.373), GRAY = rgb(0.4, 0.4, 0.4), EMBER = rgb(0.65, 0.24, 0.18), WHITE = rgb(1, 1, 1);
@@ -16,9 +19,11 @@ export const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleS
 // (orders count in the year they were picked up; sales tax is the 6% inside the prices).
 export async function loadYearEnd(year: number, client?: any): Promise<YearEnd> {
   const db = client || createAdminClient();
-  const { rows } = await loadMonthlySalesWithNote(db, year, { michigan: 0, federal: 0 });
+  // Income tax is the amount set aside at the rates saved for that year (Report Settings).
+  const rates = ratesForYear(await loadTaxRateTable(db), year);
+  const { rows } = await loadMonthlySalesWithNote(db, year, { michigan: rates.michigan, federal: rates.federal });
   const total = rows.find(r => r.kind === "year")!;
-  return { year, rows, total };
+  return { year, rows, total, michiganPercent: rates.michigan, federalPercent: rates.federal };
 }
 
 export async function buildYearEndPdf(d: YearEnd): Promise<Buffer> {
@@ -47,11 +52,14 @@ export async function buildYearEndPdf(d: YearEnd): Promise<Buffer> {
 
   line("Total sales, including sales tax", money(t.paid), { strong: true, sub: `What customers paid on ${t.orders} sold order${t.orders === 1 ? "" : "s"}.` }); y -= 4;
   line("Sales tax collected (6% Michigan)", money(t.tax), { color: EMBER, strong: true, sub: "This is the sales tax you collected from customers and pay in to the state." });
+  y -= 6;
+  line(`Michigan income tax set aside (${d.michiganPercent}%)`, money(t.michigan), { color: EMBER, strong: true }); y -= 2;
+  line(`Federal income tax set aside (${d.federalPercent}%)`, money(t.federal), { color: EMBER, strong: true });
   y -= 14;
 
   // Month by month
   page.drawText("Month by month", { x: 40, y, size: 12, font: bold, color: NAVY }); y -= 8;
-  const cols: { h: string; x: number }[] = [{ h: "", x: 44 }, { h: "Orders", x: 300 }, { h: "Total sales", x: 440 }, { h: "Sales tax", x: 568 }];
+  const cols: { h: string; x: number }[] = [{ h: "", x: 44 }, { h: "Orders", x: 215 }, { h: "Total sales", x: 305 }, { h: "Sales tax", x: 385 }, { h: "MI income tax", x: 478 }, { h: "Federal income tax", x: 568 }];
   const right = (s: string, x: number, f: PDFFont, size: number, color = NAVY) => page.drawText(s, { x: x - f.widthOfTextAtSize(s, size), y, size, font: f, color });
   page.drawRectangle({ x: 40, y: y - 16, width: W - 80, height: 16, color: NAVY });
   y -= 12;
@@ -64,13 +72,14 @@ export async function buildYearEndPdf(d: YearEnd): Promise<Buffer> {
     const f = strong ? bold : font;
     if (r.kind !== "month") page.drawRectangle({ x: 40, y: y - 4, width: W - 80, height: 15, color: r.kind === "year" ? rgb(0.87, 0.9, 0.93) : rgb(0.94, 0.95, 0.97) });
     page.drawText(r.label, { x: 44, y, size: 9, font: f, color: NAVY });
-    right(String(r.orders), cols[1].x, f, 9); right(money(r.paid), cols[2].x, f, 9); right(money(r.tax), cols[3].x, f, 9, EMBER);
+    right(String(r.orders), cols[1].x, f, 9); right(money(r.paid), cols[2].x, f, 9); right(money(r.tax), cols[3].x, f, 9, EMBER); right(money(r.michigan), cols[4].x, f, 9, EMBER); right(money(r.federal), cols[5].x, f, 9, EMBER);
   }
   y -= 26;
 
   const notes = [
     "Sales tax is the 6% included in your prices (delivery fees marked tax-free are not taxed). This is what you collected from customers;",
-    "compare it with what you have already filed and paid to the state, and confirm amounts with your tax preparer."
+    "compare it with what you have already filed and paid to the state. Income tax columns are the amounts set aside at your rates for the year",
+    `(Michigan ${d.michiganPercent}%, federal ${d.federalPercent}% of profit after materials and parts costs). Confirm amounts with your tax preparer.`
   ];
   notes.forEach(n => { page.drawText(n, { x: 40, y, size: 7.5, font, color: GRAY }); y -= 10; });
 
@@ -88,7 +97,7 @@ export async function generateAndSendYearEnd(year: number, opts: { force?: boole
   const pdfBuffer = await buildYearEndPdf(d);
   await sendYearEndReportEmail({
     toEmail: settings?.recipient_email || "sunrisewoodcreations@gmail.com",
-    year, totalSales: d.total.paid, salesTax: d.total.tax, orders: d.total.orders, pdfBuffer
+    year, totalSales: d.total.paid, salesTax: d.total.tax, michigan: d.total.michigan, federal: d.total.federal, michiganPercent: d.michiganPercent, federalPercent: d.federalPercent, orders: d.total.orders, pdfBuffer
   });
   if (!opts.force || (settings?.year_end_last_sent_year ?? 0) < year) await admin.from("report_settings").update({ year_end_last_sent_year: year }).eq("id", 1);
   return { sent: true };

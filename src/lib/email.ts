@@ -1647,7 +1647,7 @@ export async function sendInPersonQuoteReminder(opts: {
 }
 
 export async function sendYearEndReportEmail(opts: {
-  toEmail: string; year: number; totalSales: number; salesTax: number; orders: number; pdfBuffer: Buffer;
+  toEmail: string; year: number; totalSales: number; salesTax: number; michigan: number; federal: number; michiganPercent: number; federalPercent: number; orders: number; pdfBuffer: Buffer;
 }) {
   const m = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const row = (label: string, value: string, color = "#1E3A5F") => `<tr><td style="padding: 5px 0; color: #6b4d1a;">${label}</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: ${color};">${value}</td></tr>`;
@@ -1658,6 +1658,8 @@ export async function sendYearEndReportEmail(opts: {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">
         ${row("Total sales, including sales tax", m(opts.totalSales))}
         ${row("Sales tax collected (pay in to the state)", m(opts.salesTax), "#A63D2F")}
+        ${row(`Michigan income tax set aside (${opts.michiganPercent}%)`, m(opts.michigan), "#A63D2F")}
+        ${row(`Federal income tax set aside (${opts.federalPercent}%)`, m(opts.federal), "#A63D2F")}
       </table>
       <p style="margin: 0; font-size: 13px; color: #8a7a6b;">The month-by-month breakdown is in the attached PDF. You can also pull this report any time from Reports in your admin.</p>
     `
