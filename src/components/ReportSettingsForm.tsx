@@ -66,7 +66,7 @@ export default function ReportSettingsForm({
 
       <label className="flex items-start gap-2 text-sm text-[#1E3A5F]">
         <input type="checkbox" className="w-auto mt-1" checked={yearEnd} onChange={e => setYearEnd(e.target.checked)} />
-        <span>Also email me a year-end report every January 1 (total sales with sales tax, sales tax collected, gross profit). This is separate from the schedule above.</span>
+        <span>Also email me a year-end report every January 1 (total sales with sales tax and the sales tax collected). This is separate from the schedule above.</span>
       </label>
 
       <div>

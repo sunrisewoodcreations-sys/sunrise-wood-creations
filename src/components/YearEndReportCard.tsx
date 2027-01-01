@@ -17,7 +17,7 @@ export default function YearEndReportCard({ years, defaultYear }: { years: numbe
     <div className="mb-8 bg-white border border-[#1E3A5F]/10 rounded-xl shadow-sm p-5">
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Year-end report</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">
-        Total sales with sales tax included, the sales tax you collected, sales without tax, costs and gross profit, month by month. It&rsquo;s also emailed to you automatically every January 1 for the year that just ended.
+        Total sales with sales tax included and the sales tax you collected, with a month-by-month breakdown. It&rsquo;s also emailed to you automatically every January 1 for the year that just ended.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <div>
