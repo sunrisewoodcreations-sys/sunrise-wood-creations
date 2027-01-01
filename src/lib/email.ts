@@ -1645,3 +1645,32 @@ export async function sendInPersonQuoteReminder(opts: {
     html
   });
 }
+
+export async function sendYearEndReportEmail(opts: {
+  toEmail: string; year: number; totalSales: number; salesTax: number; salesNoTax: number; costs: number; grossProfit: number; orders: number; pdfBuffer: Buffer;
+}) {
+  const m = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const row = (label: string, value: string, color = "#1E3A5F") => `<tr><td style="padding: 5px 0; color: #6b4d1a;">${label}</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: ${color};">${value}</td></tr>`;
+  const html = shell({
+    preheader: `Your ${opts.year} year-end report is ready`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">Here is your year-end report for <strong>${opts.year}</strong> (${opts.orders} sold order${opts.orders === 1 ? "" : "s"}):</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">
+        ${row("Total sales, including sales tax", m(opts.totalSales))}
+        ${row("Sales tax collected (pay in to the state)", m(opts.salesTax), "#A63D2F")}
+        ${row("Sales without sales tax", m(opts.salesNoTax))}
+        ${row("Materials and parts costs", `-${m(opts.costs)}`, "#A63D2F")}
+        ${row("Gross profit", m(opts.grossProfit), opts.grossProfit >= 0 ? "#2E7D32" : "#A63D2F")}
+      </table>
+      <p style="margin: 0; font-size: 13px; color: #8a7a6b;">The month-by-month breakdown and how customers paid are in the attached PDF. You can also pull this report any time from Reports in your admin.</p>
+    `
+  });
+  return sendViaResend({
+    emailType: "sendYearEndReportEmail",
+    from: FROM_ADMIN_REPORT,
+    to: opts.toEmail,
+    subject: `Year-end report ${opts.year}`,
+    html,
+    attachments: [{ filename: `year-end-report-${opts.year}.pdf`, content: opts.pdfBuffer.toString("base64") }]
+  });
+}

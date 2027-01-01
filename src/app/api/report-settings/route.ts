@@ -10,7 +10,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Not authorized" }, { status: 403 });
   }
 
-  const { frequency, michiganIncomeTaxPercent, federalIncomeTaxPercent, recipientEmail } = await req.json();
+  const { frequency, michiganIncomeTaxPercent, federalIncomeTaxPercent, recipientEmail, yearEndEnabled } = await req.json();
 
   const validFrequencies = ["off", "daily", "weekly", "monthly", "quarterly", "yearly"];
   if (!validFrequencies.includes(frequency)) {
@@ -27,7 +27,8 @@ export async function PATCH(req: NextRequest) {
       // The income-tax percentages now live per year (tax_rates_by_year); only touched here if sent explicitly.
       ...(michiganIncomeTaxPercent !== undefined ? { michigan_income_tax_percent: Math.max(0, Math.min(100, Number(michiganIncomeTaxPercent) || 0)) } : {}),
       ...(federalIncomeTaxPercent !== undefined ? { federal_income_tax_percent: Math.max(0, Math.min(100, Number(federalIncomeTaxPercent) || 0)) } : {}),
-      recipient_email: recipientEmail.trim()
+      recipient_email: recipientEmail.trim(),
+      ...(typeof yearEndEnabled === "boolean" ? { year_end_enabled: yearEndEnabled } : {})
     })
     .eq("id", 1);
 
