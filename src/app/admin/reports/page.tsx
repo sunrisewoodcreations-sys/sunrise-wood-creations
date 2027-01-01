@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { easternMidnightUtc } from "@/lib/reportDates";
+import YearEndReportCard from "@/components/YearEndReportCard";
+import QuarterlyReportCard from "@/components/QuarterlyReportCard";
+import { lastFinishedQuarter } from "@/lib/quarterlyReport";
 import { loadTaxRateTable, ratesForYear } from "@/lib/taxRates";
 import { loadPaymentMethodSummary, type MethodSummary } from "@/lib/paymentMethods";
 import { loadMonthlySalesWithNote, type MonthRow } from "@/lib/monthlySales";
@@ -192,6 +195,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: { fr
       <p className="text-sm text-[#1E3A5F]/60 mb-6">
         Based on orders actually picked up, dated by when they were picked up — same rule used everywhere else.
       </p>
+
+      <QuarterlyReportCard years={Array.from({ length: year - 2024 }, (_, i) => year - i)} defaultYear={lastFinishedQuarter().year} defaultQuarter={lastFinishedQuarter().quarter} />
+
+      <YearEndReportCard years={Array.from({ length: year - 2024 }, (_, i) => year - i)} defaultYear={month === 1 ? year - 1 : year} />
 
       <h2 className="font-display text-lg text-[#1E3A5F] mb-1">Pick your own dates</h2>
       <p className="text-sm text-[#1E3A5F]/60 mb-4">

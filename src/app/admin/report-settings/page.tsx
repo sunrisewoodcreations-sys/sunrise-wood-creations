@@ -23,6 +23,7 @@ export default async function ReportSettingsPage() {
 
       <ReportSettingsForm
         initialFrequency={settings?.frequency || "off"}
+        initialYearEnd={settings?.year_end_enabled !== false}
         initialEmail={settings?.recipient_email || "sunrisewoodcreations@gmail.com"}
       />
 

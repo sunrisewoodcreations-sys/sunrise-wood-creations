@@ -1645,3 +1645,93 @@ export async function sendInPersonQuoteReminder(opts: {
     html
   });
 }
+
+export async function sendYearEndReportEmail(opts: {
+  toEmail: string; year: number; totalSales: number; salesTax: number; michigan: number; federal: number; michiganPercent: number; federalPercent: number; orders: number; pdfBuffer: Buffer;
+}) {
+  const m = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const row = (label: string, value: string, color = "#1E3A5F") => `<tr><td style="padding: 5px 0; color: #6b4d1a;">${label}</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: ${color};">${value}</td></tr>`;
+  const html = shell({
+    preheader: `Your ${opts.year} year-end report is ready`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">Here is your year-end report for <strong>${opts.year}</strong> (${opts.orders} sold order${opts.orders === 1 ? "" : "s"}):</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">
+        ${row("Total sales, including sales tax", m(opts.totalSales))}
+        ${row("Sales tax collected (pay in to the state)", m(opts.salesTax), "#A63D2F")}
+        ${row(`Michigan income tax set aside (${opts.michiganPercent}%)`, m(opts.michigan), "#A63D2F")}
+        ${row(`Federal income tax set aside (${opts.federalPercent}%)`, m(opts.federal), "#A63D2F")}
+      </table>
+      <p style="margin: 0; font-size: 13px; color: #8a7a6b;">The month-by-month breakdown is in the attached PDF. You can also pull this report any time from Reports in your admin.</p>
+    `
+  });
+  return sendViaResend({
+    emailType: "sendYearEndReportEmail",
+    from: FROM_ADMIN_REPORT,
+    to: opts.toEmail,
+    subject: `Year-end report ${opts.year}`,
+    html,
+    attachments: [{ filename: `year-end-report-${opts.year}.pdf`, content: opts.pdfBuffer.toString("base64") }]
+  });
+}
+
+// Quarterly report: sent the day after each quarter ends, with what is owed and when it is due.
+export async function sendQuarterlyReportEmail(opts: { toEmail: string; data: import("@/lib/quarterlyReport").QuarterData; pdfBuffer: Buffer }) {
+  const d = opts.data, t = d.total;
+  const m = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const { longDate } = await import("@/lib/taxDueDates");
+  const row = (label: string, value: string, color = "#1E3A5F") => `<tr><td style="padding: 5px 0; color: #6b4d1a;">${label}</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: ${color};">${value}</td></tr>`;
+  const due = (label: string, amount: string, date: string) => `<tr><td style="padding: 8px 0; border-top: 1px solid #eadfcf;"><strong style="color:#1E3A5F;">${label}</strong><br><span style="color:#A63D2F; font-size: 13px;">Due ${longDate(date)}</span></td><td style="padding: 8px 0; border-top: 1px solid #eadfcf; text-align: right; font-weight: bold; color: #A63D2F;">${amount}</td></tr>`;
+  const html = shell({
+    preheader: `Your Q${d.quarter} ${d.year} report and what is due`,
+    bodyHtml: `
+      <p style="margin: 0 0 16px;">Here is your report for <strong>Q${d.quarter} ${d.year}</strong> (${t.orders} sold order${t.orders === 1 ? "" : "s"}):</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">
+        ${row("Total sales, including sales tax", m(t.paid))}
+      </table>
+      <p style="margin: 0 0 4px; font-weight: bold; color: #1E3A5F;">What you owe and when it is due</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">
+        ${due("Michigan sales tax", m(t.tax), d.salesTaxDue)}
+        ${due(`Michigan income tax (${d.michiganPercent}% set aside)`, m(t.michigan), d.incomeTaxDue)}
+        ${due(`Federal income tax (${d.federalPercent}% set aside)`, m(t.federal), d.incomeTaxDue)}
+      </table>
+      <p style="margin: 0 0 8px; font-size: 13px; color: #8a7a6b;">Income tax amounts are what you set aside this quarter. So far this year: Michigan ${m(d.ytdMichigan)}, federal ${m(d.ytdFederal)}. Pay what you set aside minus anything you already sent in.</p>
+      <p style="margin: 0; font-size: 13px; color: #8a7a6b;">The month-by-month breakdown is in the attached PDF. You can pull any quarter again from Reports in your admin.</p>
+    `
+  });
+  return sendViaResend({
+    emailType: "sendQuarterlyReportEmail",
+    from: FROM_ADMIN_REPORT,
+    to: opts.toEmail,
+    subject: `Q${d.quarter} ${d.year} report: what you owe and when`,
+    html,
+    attachments: [{ filename: `quarterly-report-${d.year}-Q${d.quarter}.pdf`, content: opts.pdfBuffer.toString("base64") }]
+  });
+}
+
+// Reminder about a week before a sales tax or estimated income tax due date.
+export async function sendTaxReminderEmail(opts: { toEmail: string; kind: "income" | "sales"; dueIso: string; daysLeft: number; taxYear: number; quarter?: number; salesTax?: number; michigan?: number; federal?: number }) {
+  const m = (n: number) => `$${Math.abs(n ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const { longDate } = await import("@/lib/taxDueDates");
+  const when = opts.daysLeft === 0 ? "today" : opts.daysLeft === 1 ? "tomorrow" : `in ${opts.daysLeft} days`;
+  const isSales = opts.kind === "sales";
+  const title = isSales ? `Michigan sales tax for Q${opts.quarter} ${opts.taxYear}` : `Estimated income tax (federal and Michigan) for ${opts.taxYear}`;
+  const amounts = isSales
+    ? `<tr><td style="padding: 5px 0; color: #6b4d1a;">Sales tax collected for the quarter</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: #A63D2F;">${m(opts.salesTax ?? 0)}</td></tr>`
+    : `<tr><td style="padding: 5px 0; color: #6b4d1a;">Michigan income tax set aside so far</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: #A63D2F;">${m(opts.michigan ?? 0)}</td></tr>
+       <tr><td style="padding: 5px 0; color: #6b4d1a;">Federal income tax set aside so far</td><td style="padding: 5px 0; text-align: right; font-weight: bold; color: #A63D2F;">${m(opts.federal ?? 0)}</td></tr>`;
+  const html = shell({
+    preheader: `${title} is due ${when}`,
+    bodyHtml: `
+      <p style="margin: 0 0 12px;"><strong>${title}</strong> is due <strong>${when}</strong>, on ${longDate(opts.dueIso)}.</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 16px;">${amounts}</table>
+      <p style="margin: 0; font-size: 13px; color: #8a7a6b;">${isSales ? "File and pay it online in Michigan Treasury Online." : "Pay what you set aside minus anything you already sent in for this year. Use IRS Direct Pay for federal and Michigan Treasury Online for the state."} Confirm amounts with your tax preparer.</p>
+    `
+  });
+  return sendViaResend({
+    emailType: "sendTaxReminderEmail",
+    from: FROM_ADMIN_REPORT,
+    to: opts.toEmail,
+    subject: `Reminder: ${isSales ? "sales tax" : "estimated income tax"} due ${longDate(opts.dueIso).replace(/^\w+, /, "").replace(/, \d{4}$/, "")}`,
+    html
+  });
+}

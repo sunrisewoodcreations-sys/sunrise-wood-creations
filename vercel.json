@@ -3,6 +3,14 @@
     {
       "path": "/api/cron/send-financial-report",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/send-tax-emails",
+      "schedule": "45 14 * * *"
+    },
+    {
+      "path": "/api/cron/send-year-end-report",
+      "schedule": "30 14 1-7 1 *"
     }
   ]
 }
