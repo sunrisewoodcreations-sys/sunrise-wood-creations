@@ -121,7 +121,8 @@ export async function sendQuarterly(year: number, quarter: number, opts: { force
   if (!opts.force && await alreadySent(admin, key)) return { sent: false, reason: "Already sent." };
   const d = await loadQuarter(year, quarter, admin);
   const pdfBuffer = await buildQuarterlyPdf(d);
-  await sendQuarterlyReportEmail({ toEmail: await recipient(admin), data: d, pdfBuffer });
+  const sendResult: any = await sendQuarterlyReportEmail({ toEmail: await recipient(admin), data: d, pdfBuffer });
+  if (sendResult?.error) throw new Error(`The email service refused it: ${sendResult.error.message || sendResult.error.name || "unknown error"}`);
   if (!opts.force) await admin.from("tax_email_log").upsert({ key });
   return { sent: true };
 }
@@ -148,10 +149,11 @@ export async function runDailyTaxEmails(): Promise<{ report?: string; reminders:
     // Reminders only start with this feature, so nothing for a due date whose quarter report never existed is needed.
     const qd = item.kind === "sales" ? await loadQuarter(item.taxYear, item.quarter!, admin) : null;
     const yr = item.kind === "income" ? await loadQuarter(item.taxYear, 4, admin) : null;
-    await sendTaxReminderEmail({
+    const sendResult: any = await sendTaxReminderEmail({
       toEmail: await recipient(admin), kind: item.kind, dueIso: item.date, daysLeft, taxYear: item.taxYear, quarter: item.quarter,
       salesTax: qd?.total.tax, michigan: yr?.ytdMichigan, federal: yr?.ytdFederal
     });
+    if (sendResult?.error) throw new Error(`The email service refused it: ${sendResult.error.message || sendResult.error.name || "unknown error"}`);
     await admin.from("tax_email_log").upsert({ key: `reminder-${item.key}` });
     out.reminders.push(item.key);
   }
