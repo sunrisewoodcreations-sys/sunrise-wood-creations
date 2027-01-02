@@ -95,10 +95,11 @@ export async function generateAndSendYearEnd(year: number, opts: { force?: boole
   }
   const d = await loadYearEnd(year, admin);
   const pdfBuffer = await buildYearEndPdf(d);
-  await sendYearEndReportEmail({
+  const sendResult: any = await sendYearEndReportEmail({
     toEmail: settings?.recipient_email || "sunrisewoodcreations@gmail.com",
     year, totalSales: d.total.paid, salesTax: d.total.tax, michigan: d.total.michigan, federal: d.total.federal, michiganPercent: d.michiganPercent, federalPercent: d.federalPercent, orders: d.total.orders, pdfBuffer
   });
+  if (sendResult?.error) throw new Error(`The email service refused it: ${sendResult.error.message || sendResult.error.name || "unknown error"}`);
   if (!opts.force || (settings?.year_end_last_sent_year ?? 0) < year) await admin.from("report_settings").update({ year_end_last_sent_year: year }).eq("id", 1);
   return { sent: true };
 }
